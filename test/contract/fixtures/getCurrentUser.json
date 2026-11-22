@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "request_id": "req_me_1",
+  "data": {
+    "userId": 42,
+    "name": "Ayşe",
+    "surname": "Yılmaz",
+    "email": "eposta@firma.com",
+    "userType": 1,
+    "greeting": "Merhaba Ayşe"
+  }
+}

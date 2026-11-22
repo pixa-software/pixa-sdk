@@ -1,0 +1,9 @@
+{
+  "success": true,
+  "request_id": "req_cargo_1",
+  "count": 2,
+  "data": [
+    { "id": 1, "name": "Yurtiçi Kargo" },
+    { "id": 2, "name": null }
+  ]
+}

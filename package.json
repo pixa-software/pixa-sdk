@@ -1,0 +1,75 @@
+{
+  "name": "@pixasoftware/sdk",
+  "version": "0.2.0",
+  "description": "Official TypeScript/JavaScript SDK for the Pixa Public API (Türkiye e-commerce operations: marketplaces, storefronts, shipping, ERP, e-invoicing).",
+  "license": "MIT",
+  "private": false,
+  "author": "Pixa Software (https://pixasoftware.com)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pixa-software/pixa-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pixa-software/pixa-sdk/issues"
+  },
+  "homepage": "https://github.com/pixa-software/pixa-sdk#readme",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "spec/openapi.v1.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "pixa",
+    "sdk",
+    "api",
+    "openapi",
+    "e-commerce",
+    "ecommerce",
+    "marketplace",
+    "trendyol",
+    "hepsiburada",
+    "turkey",
+    "typescript"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "generate": "openapi-ts && node scripts/gen-resources.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "tsup",
+    "test": "node --test",
+    "contract": "node --test test/contract.test.mjs",
+    "contract:live": "node scripts/contract-live.mjs",
+    "clean": "rm -rf dist generated",
+    "prepublishOnly": "npm run generate && npm run build"
+  },
+  "dependencies": {
+    "@hey-api/client-fetch": "^0.10.0"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "^0.64.0",
+    "@types/node": "^20.19.43",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "request_id": "req_orders_1",
+  "count": 2,
+  "pagination": { "total": 2, "limit": 5, "offset": 0, "hasMore": false, "nextOffset": null },
+  "data": [
+    {
+      "id": 1001,
+      "uuid": "ord-uuid-1",
+      "purchaseNumber": "PN-1001",
+      "platformNumber": "123-456",
+      "platform": "Trendyol",
+      "status": 4,
+      "status2": null,
+      "cargoStatusId": null
+    },
+    {
+      "id": 1002,
+      "uuid": "ord-uuid-2",
+      "purchaseNumber": null,
+      "platformNumber": null,
+      "platform": "Hepsiburada",
+      "status": 2,
+      "status2": 1,
+      "cargoStatusId": 100
+    }
+  ]
+}
