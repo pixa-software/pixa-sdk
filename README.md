@@ -171,12 +171,16 @@ const ticimax = seller.integration('Ticimax');
 await ticimax.setup({ site: '...', apiKey: process.env.TICIMAX_API_KEY }); // { platform, status: 'connected' }
 await ticimax.status();                                  // { platform, status: 'connected' | 'not_connected' }
 const { data } = await ticimax.fetchProducts();          // data.jobId
-await ticimax.job(data.jobId);                           // GET /integrations/jobs?jobId=...
+await ticimax.job(data.jobId);                           // GET /integrations/jobs?jobId=... (finished ≠ ürünler yüklendi)
 await ticimax.disconnect();
 ```
 - `integration()` yalnız satıcı görünümündedir; ana istemcide istek atmadan `PixaApiError` (`code: 'seller_required'`) fırlatır.
+- `job()` durumu `finished` ise **tetikleme tamamlanmıştır**; ürünlerin/verinin yüklendiği garanti değildir.
+  Sonucu ilgili uçla doğrulayın (ör. `fetchProducts` sonrası `seller.products.listProducts(...)`).
+- `useSeller()` hem Pixa `accountId` hem partnerin `sellerRef` kodunu kabul eder. Aynı `sellerRef` birden çok
+  satıcıda tanımlıysa istek `seller_ambiguous` (409) ile reddedilir; o satıcıyı `accountId` ile seçin.
 - Partner hata kodları (`e.code`): `seller_required`, `seller_not_allowed` (403), `seller_not_found` (404),
-  `seller_not_connected` (409), `invalid_credentials` (422). Sabitler: `PARTNER_ERROR_CODES`.
+  `seller_ambiguous` (409), `seller_not_connected` (409), `invalid_credentials` (422). Sabitler: `PARTNER_ERROR_CODES`.
 - Uçtan uca örnek: [`examples/partner-ticimax.mjs`](./examples/partner-ticimax.mjs) (ortam değişkenleri: `examples/.env.example`).
 - Lokal sunucu: `baseUrl: 'http://localhost:3000'` gibi yalnız origin verilirse SDK `/api/public/v1` yolunu ekler.
 

@@ -150,6 +150,7 @@ test('hata kodu eşlemesi — nesne ve düz-string error biçimleri', async () =
     [403, { success: false, error: { status_code: 403, code: 'seller_not_allowed', message: 'İzin yok' } }, 'seller_not_allowed'],
     [404, { success: false, error: 'seller_not_found', message: 'Satıcı yok' }, 'seller_not_found'],
     [409, { success: false, error: 'seller_not_connected' }, 'seller_not_connected'],
+    [409, { success: false, error: { status_code: 409, type: 'conflict_error', code: 'seller_ambiguous', message: 'Kod birden fazla satıcıda' } }, 'seller_ambiguous'],
     [422, { success: false, error: { code: 'invalid_credentials', message: 'Geçersiz anahtar' } }, 'invalid_credentials'],
     [400, { success: false, error: 'seller_required', message: 'Satıcı başlığı gerekli' }, 'seller_required'],
   ];
@@ -165,6 +166,7 @@ test('hata kodu eşlemesi — nesne ve düz-string error biçimleri', async () =
     });
   }
   assert.ok(Object.values(PARTNER_ERROR_CODES).includes('invalid_credentials'));
+  assert.ok(Object.values(PARTNER_ERROR_CODES).includes('seller_ambiguous'));
 });
 
 test('baseUrl yalnız origin ise (lokal) API yolu eklenir, resolve atlanır', async () => {

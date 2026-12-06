@@ -16,6 +16,8 @@ export const PARTNER_ERROR_CODES = {
   sellerNotAllowed: 'seller_not_allowed',
   /** 404 — satıcı bulunamadı. */
   sellerNotFound: 'seller_not_found',
+  /** 409 — sellerRef birden çok satıcıda tanımlı; satıcıyı accountId ile seçin. */
+  sellerAmbiguous: 'seller_ambiguous',
   /** 409 — satıcının bu platform entegrasyonu bağlı değil. */
   sellerNotConnected: 'seller_not_connected',
   /** 422 — entegrasyon kimlik bilgileri geçersiz. */
@@ -101,7 +103,11 @@ export interface PixaSellerIntegration {
   disconnect(): Promise<PartnerResult<PartnerIntegrationStatus>>;
   /** POST /integrations/market-task — gövde { platform, action: 'fetchProducts' }; yanıtta data.jobId. */
   fetchProducts(): Promise<PartnerResult<PartnerJobStart>>;
-  /** GET /integrations/jobs?jobId=... — iş durumunu sorar. */
+  /**
+   * GET /integrations/jobs?jobId=... — iş durumunu sorar.
+   * `finished` = tetikleme tamamlandı; ürünlerin/verinin yüklendiği garanti değildir. Sonucu ilgili uçla
+   * doğrulayın (ör. fetchProducts sonrası `seller.products.listProducts`).
+   */
   job(jobId: string | number): Promise<PartnerResult<unknown>>;
 }
 
