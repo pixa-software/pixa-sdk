@@ -1,6 +1,6 @@
 {
   "name": "@pixasoftware/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0-beta.0",
   "description": "Official TypeScript/JavaScript SDK for the Pixa Public API (Türkiye e-commerce operations: marketplaces, storefronts, shipping, ERP, e-invoicing).",
   "license": "MIT",
   "private": false,

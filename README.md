@@ -97,6 +97,7 @@ Uçlar kaynaklara göre gruplanır — `pixa.<kaynak>.<operationId>()`:
 | `pixa.integrations` | Entegrasyon & pazaryeri yönetimi |
 | `pixa.logs` | Log & ağ/işlem teşhisi |
 | `pixa.questions` · `pixa.notifications` · `pixa.system` | Soru-cevap, bildirimler, kimlik (`/me`) |
+| `pixa.partner` · `pixa.useSeller(id)` | Partner: satıcılar, satıcıya entegrasyon kurulumu (beta, aşağıya bakın) |
 
 ---
 
@@ -149,6 +150,35 @@ const pixa = createPixaClient({ baseUrl: 'https://<firma>.pixa.../api/public/v1'
 // çözülen baseUrl'i saklamak isteyen uygulama:
 createPixaClient({ auth, onResolve: (url) => cacheIt(url) });
 ```
+
+## Partner kullanımı (beta)
+Partner hesapları, kendilerine bağlı **satıcılar** adına çalışır. Satıcı bağlamı her istekte
+`X-Pixa-Seller: <id>` başlığıyla taşınır; bunu elle eklemezsiniz — `pixa.useSeller(id)` görünümü ekler.
+```ts
+const pixa = createPixaClient({ auth: { email, apiToken } });
+
+const me = await pixa.system.getCurrentUser();          // me.data.partner?: { enabled, sellerCount }
+const available = await pixa.partner.listAvailableIntegrations(); // [{ platform, fields: [{ key, required }] }]
+const sellers = await pixa.partner.listSellers({ query: { sellerRef: 'S-1', limit: 20, offset: 0 } });
+sellers.data; sellers.total;                             // [{ accountId, sellerRef, companyTitle, integrations }]
+await pixa.partner.getSeller(1234);
+
+// Satıcı görünümü: İSTEK ATMAZ; aynı API, her isteğe X-Pixa-Seller eklenir. Ana istemci başlıksız kalır.
+const seller = pixa.useSeller(1234);
+await seller.products.listProducts({ query: { limit: 50 } }); // tüm kaynaklar + paginate çalışır
+
+const ticimax = seller.integration('Ticimax');
+await ticimax.setup({ site: '...', apiKey: process.env.TICIMAX_API_KEY }); // { platform, status: 'connected' }
+await ticimax.status();                                  // { platform, status: 'connected' | 'not_connected' }
+const { data } = await ticimax.fetchProducts();          // data.jobId
+await ticimax.job(data.jobId);                           // GET /integrations/jobs?jobId=...
+await ticimax.disconnect();
+```
+- `integration()` yalnız satıcı görünümündedir; ana istemcide istek atmadan `PixaApiError` (`code: 'seller_required'`) fırlatır.
+- Partner hata kodları (`e.code`): `seller_required`, `seller_not_allowed` (403), `seller_not_found` (404),
+  `seller_not_connected` (409), `invalid_credentials` (422). Sabitler: `PARTNER_ERROR_CODES`.
+- Uçtan uca örnek: [`examples/partner-ticimax.mjs`](./examples/partner-ticimax.mjs) (ortam değişkenleri: `examples/.env.example`).
+- Lokal sunucu: `baseUrl: 'http://localhost:3000'` gibi yalnız origin verilirse SDK `/api/public/v1` yolunu ekler.
 
 ## Otomatik sayfalama
 ```ts
@@ -217,7 +247,8 @@ npm test             # offline smoke + contract testleri
 - **Kaynak:** `spec/openapi.v1.json` — Pixa Public API OpenAPI tanımı (canlı API'de `/api/public/openapi.json`).
 - **Üretim:** `@hey-api/openapi-ts` → `generated/` (tipler + operationId adlı fonksiyonlar). HTTP: `fetch`.
 - **Gruplama:** `scripts/gen-resources.mjs` → `src/resources.gen.ts` (`pixa.<kaynak>.<operationId>()`).
-- **DX katmanı:** `src/client.ts` — `createPixaClient`, zarf soyma, retry/backoff, `paginate`, `PixaApiError`.
+- **DX katmanı:** `src/client.ts` — `createPixaClient`, zarf soyma, retry/backoff, `paginate`, `PixaApiError`, `useSeller`.
+- **Partner katmanı:** `src/partner.ts` — elle yazılır (partner uçları henüz spec'te yok).
 
 ### Spec güncelleme
 API değiştiğinde `spec/openapi.v1.json` yenilenir → `npm run generate`. Sözleşme sapmasını

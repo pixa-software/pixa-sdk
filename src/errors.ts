@@ -42,11 +42,17 @@ export class PixaApiError extends Error {
   // Zarf her iki yerde de olabilir; iç hata nesnesi zarfın `.error` alanıdır.
   static from(res: any, requestId?: string, operationId?: string): PixaApiError {
     const env = (res && (res.data || res.error)) || {};
-    const err = (env && env.error) || {};
+    // Hata nesnesi iki biçimde gelebilir: { error: { code, message, ... } } ya da düz kod
+    // { error: 'seller_required', message: '...' } (partner uçları). İkisi de `code`'a eşlenir.
+    const errStr: string | null = typeof (env && env.error) === 'string' ? env.error : null;
+    const err = (!errStr && env && env.error) || {};
     const statusCode = (err && err.status_code) != null ? err.status_code : (res && res.response && res.response.status);
     const message = (err && err.message)
+      || (errStr && env && typeof env.message === 'string' ? env.message : null)
+      || errStr
       || (typeof (res && res.error) === 'string' ? res.error : null)
       || ('İstek başarısız (HTTP ' + (statusCode != null ? statusCode : '?') + ')');
+    const code = (err && err.code) || errStr || (env && typeof env.code === 'string' ? env.code : undefined);
     const headerRetry = res && res.response && res.response.headers && typeof res.response.headers.get === 'function'
       ? Number(res.response.headers.get('retry-after'))
       : NaN;
@@ -55,7 +61,7 @@ export class PixaApiError extends Error {
     return new PixaApiError({
       statusCode,
       type: err && err.type,
-      code: err && err.code,
+      code,
       message,
       requestId: requestId != null ? requestId : (env && env.request_id),
       operationId,
