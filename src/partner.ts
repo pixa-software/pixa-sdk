@@ -1,11 +1,15 @@
-// Partner / satıcı katmanı — ELLE YAZILMIŞTIR (partner uçları henüz spec/openapi.v1.json'da yok).
-// Spec'e eklendiğinde bu modül üretilen fonksiyonlarla değiştirilebilir; public API (adlar) korunmalıdır.
+// Partner / satıcı katmanı — ELLE YAZILMIŞTIR (partner uçları spec/openapi.v1.json'da yok).
 //
-// Partner hesabı, kendisine bağlı satıcılar (seller) adına çalışır. Satıcı bağlamı her istekte
-// `X-Pixa-Seller: <id>` başlığıyla taşınır; bu başlığı `pixa.useSeller(id)` görünümü ekler.
+// İki hedef vardır:
+//  - LAB (panel, `labUrl` + /api/partner/v1): mevcut entegrasyonlar, satıcı kaydı, satıcıya entegrasyon
+//    kurma/durum/kaldırma. Satıcı yolda taşınır (/sellers/{sellerRef}/...), başlık gerekmez.
+//  - DROPLET (session'ın döndüğü dropletUrl): satıcı adına veri işleri (ürün çekme, iş durumu) ve partner
+//    kullanım özeti. Satıcı bağlamı `X-Pixa-Seller: <sellerRef | accountId>` başlığıyla taşınır;
+//    bu başlığı `pixa.useSeller(ref)` görünümü ekler.
 import { PixaApiError } from './errors';
+import type { ResourceNameLike } from './resource-name.gen';
 
-/** Satıcı bağlamını taşıyan HTTP başlığı. */
+/** Satıcı bağlamını taşıyan HTTP başlığı (droplet istekleri). */
 export const SELLER_HEADER = 'X-Pixa-Seller';
 
 /** Partner katmanının döndürebileceği hata kodları (`PixaApiError.code`). */
@@ -18,10 +22,20 @@ export const PARTNER_ERROR_CODES = {
   sellerNotFound: 'seller_not_found',
   /** 409 — sellerRef birden çok satıcıda tanımlı; satıcıyı accountId ile seçin. */
   sellerAmbiguous: 'seller_ambiguous',
-  /** 409 — satıcının bu platform entegrasyonu bağlı değil. */
+  /** 409 — satıcının bu entegrasyonu bağlı değil. */
   sellerNotConnected: 'seller_not_connected',
-  /** 422 — entegrasyon kimlik bilgileri geçersiz. */
+  /** 409 — bu sellerRef ile satıcı zaten var. */
+  sellerRefExists: 'seller_ref_exists',
+  /** 422 — entegrasyon kimlik bilgileri geçersiz (hiçbir şey yazılmaz). */
   invalidCredentials: 'invalid_credentials',
+  /** 400 — bu entegrasyon partner kurulumunda desteklenmiyor. */
+  unsupportedResource: 'unsupported_resource',
+  /** 403 — istemci IP'si partnerin izinli listesinde değil. */
+  ipNotAllowed: 'ip_not_allowed',
+  /** 403 — hesap partner (ApiPartner) değil. */
+  partnerNotAllowed: 'partner_not_allowed',
+  /** 503 — droplet lab'e ulaşamadı (partner/satıcı doğrulanamadı); yeniden deneyin. */
+  partnerUnavailable: 'partner_unavailable',
 } as const;
 
 export type PixaPartnerErrorCode = typeof PARTNER_ERROR_CODES[keyof typeof PARTNER_ERROR_CODES];
@@ -30,34 +44,39 @@ export type PixaPartnerErrorCode = typeof PARTNER_ERROR_CODES[keyof typeof PARTN
 export interface PartnerIntegrationField {
   key: string;
   required: boolean;
+  /** Gizli alan (anahtar/şifre) — yanıtlarda geri dönmez. */
+  secret?: boolean;
   [extra: string]: unknown;
 }
 
 /** Partnerin satıcılarına kurabileceği entegrasyon. */
 export interface PartnerAvailableIntegration {
-  platform: string;
+  resourceName: string;
   fields: PartnerIntegrationField[];
   [extra: string]: unknown;
 }
 
 /** Partnere bağlı satıcı hesabı. */
 export interface PartnerSeller {
-  accountId: string | number;
-  sellerRef: string | null;
+  sellerRef: string;
+  /** Satıcının Pixa hesap kimliği (uuid). */
+  accountId: string;
   companyTitle: string | null;
-  /** Bağlı entegrasyonların platform adları. */
+  status: 'active' | 'passive';
+  createdAt: string;
+  /** Bağlı entegrasyonların resourceName'leri. */
   integrations: string[];
   [extra: string]: unknown;
 }
 
-/** Satıcının bir platform entegrasyonunun bağlantı durumu. */
+/** Satıcının bir entegrasyonunun bağlantı durumu. */
 export interface PartnerIntegrationStatus {
-  platform: string;
+  resourceName: string;
   status: 'connected' | 'not_connected';
   [extra: string]: unknown;
 }
 
-/** `/me` yanıtındaki partner özeti (yalnız partner hesaplarında dolu). */
+/** Session / `/me` yanıtındaki partner özeti (yalnız partner hesaplarında dolu). */
 export interface PartnerInfo {
   enabled: boolean;
   sellerCount: number;
@@ -69,8 +88,64 @@ export interface PartnerJobStart {
   [extra: string]: unknown;
 }
 
+/** job() sayfalama seçenekleri (yalnız ürün getirme sonucunda kullanılır). */
+export interface PartnerJobOptions {
+  limit?: number;
+  page?: number;
+}
+
+/** job() yanıtının data alanı. */
+export interface PartnerJobResult {
+  jobs: Array<{ jobId: string; status: 'running' | 'finished' | 'error'; lastMessage?: string | null; [extra: string]: unknown }>;
+  counts: Record<string, number>;
+  /** Ürün getirme işinde: bittiyse ürünler, sürüyor/hata ise null; başka işte alan yok. */
+  products?: Array<Record<string, unknown>> | null;
+  productsPagination?: Record<string, unknown>;
+  note?: string | null;
+  [extra: string]: unknown;
+}
+
+/** sellers.list() seçenekleri. */
 export interface ListSellersOptions {
-  query?: { sellerRef?: string; limit?: number; offset?: number };
+  limit?: number;
+  offset?: number;
+  /** Serbest arama (sellerRef / firma adı). */
+  q?: string;
+}
+
+/** sellers.create() gövdesi. */
+export interface CreateSellerInput {
+  sellerRef: string;
+  companyTitle?: string;
+}
+
+/** usage() seçenekleri. */
+export interface PartnerUsageOptions {
+  /** Geriye dönük gün sayısı. Varsayılan sunucuda 30. */
+  days?: number;
+}
+
+/** Bir uç için istek sayısı. */
+export interface PartnerUsageEndpoint {
+  method: string;
+  route: string;
+  count: number;
+  errors: number;
+}
+
+/** Toplam ya da satıcı bazında kullanım. */
+export interface PartnerUsageTotals {
+  totalRequests: number;
+  errors: number;
+  byEndpoint: PartnerUsageEndpoint[];
+}
+
+/** GET /partner/usage yanıtının data alanı. */
+export interface PartnerUsage {
+  days: number;
+  total: PartnerUsageTotals;
+  sellers: Array<PartnerUsageTotals & { sellerRef: string | null; accountId: string }>;
+  [extra: string]: unknown;
 }
 
 /** Zarfı soyulmuş sonuç — client.ts'teki PixaResult ile aynı şekil (döngüsel import olmasın diye burada). */
@@ -82,95 +157,164 @@ export interface PartnerResult<T> {
   raw: unknown;
 }
 
-/** `pixa.partner` — partner hesabının satıcı/entegrasyon kataloğu. */
-export interface PixaPartner {
-  /** GET /partner/integrations/available */
-  listAvailableIntegrations(): Promise<PartnerResult<PartnerAvailableIntegration[]>>;
-  /** GET /partner/sellers — `total` yanıt gövdesinden taşınır. */
-  listSellers(options?: ListSellersOptions): Promise<PartnerResult<PartnerSeller[]> & { total?: number }>;
-  /** GET /partner/sellers/{id} */
-  getSeller(id: string | number): Promise<PartnerResult<PartnerSeller>>;
+/** `pixa.partner.sellers` — partnerin satıcı kaydı (lab). */
+export interface PixaPartnerSellers {
+  /** GET /api/partner/v1/sellers?limit&offset&q — `pagination` zarftan gelir. */
+  list(options?: ListSellersOptions): Promise<PartnerResult<PartnerSeller[]>>;
+  /** GET /api/partner/v1/sellers/{sellerRef} */
+  get(sellerRef: string): Promise<PartnerResult<PartnerSeller>>;
+  /** POST /api/partner/v1/sellers — 409 seller_ref_exists. */
+  create(input: CreateSellerInput): Promise<PartnerResult<PartnerSeller>>;
 }
 
-/** `seller.integration(platform)` — bir satıcının tek platform entegrasyonu. */
-export interface PixaSellerIntegration {
-  readonly platform: string;
-  /** POST /partner/integrations — gövde { platform, credentials }. */
-  setup(credentials: Record<string, unknown>): Promise<PartnerResult<PartnerIntegrationStatus>>;
-  /** GET /partner/integrations/{platform} */
-  status(): Promise<PartnerResult<PartnerIntegrationStatus>>;
-  /** DELETE /partner/integrations/{platform} */
-  disconnect(): Promise<PartnerResult<PartnerIntegrationStatus>>;
-  /** POST /integrations/market-task — gövde { platform, action: 'fetchProducts' }; yanıtta data.jobId. */
-  fetchProducts(): Promise<PartnerResult<PartnerJobStart>>;
+/** `pixa.partner` — partner hesabının satıcı/entegrasyon kataloğu. */
+export interface PixaPartner {
+  /** GET /api/partner/v1/integrations/available (lab) */
+  availableIntegrations(): Promise<PartnerResult<PartnerAvailableIntegration[]>>;
+  readonly sellers: PixaPartnerSellers;
+  /** GET /partner/usage?days= (droplet, satıcısız) — istek sayıları, toplam ve satıcı bazında. */
+  usage(options?: PartnerUsageOptions): Promise<PartnerResult<PartnerUsage>>;
+}
+
+/** `seller.integrations` — satıcının entegrasyonları; resourceName her çağrıda verilir. */
+export interface PixaSellerIntegrations {
+  /** PUT /api/partner/v1/sellers/{ref}/integrations/{resourceName} (lab) — gövde { credentials }. */
+  setup(resourceName: ResourceNameLike, credentials: Record<string, unknown>): Promise<PartnerResult<PartnerIntegrationStatus>>;
+  /** GET /api/partner/v1/sellers/{ref}/integrations/{resourceName} (lab) */
+  status(resourceName: ResourceNameLike): Promise<PartnerResult<PartnerIntegrationStatus>>;
+  /** DELETE /api/partner/v1/sellers/{ref}/integrations/{resourceName} (lab) */
+  disconnect(resourceName: ResourceNameLike): Promise<PartnerResult<PartnerIntegrationStatus>>;
+  /** POST /integrations/market-task (droplet) — gövde { resourceName, action: 'fetchProducts' }; data.jobId. */
+  fetchProducts(resourceName: ResourceNameLike): Promise<PartnerResult<PartnerJobStart>>;
   /**
-   * GET /integrations/jobs?jobId=... — iş durumunu sorar.
-   * `finished` = tetikleme tamamlandı; ürünlerin/verinin yüklendiği garanti değildir. Sonucu ilgili uçla
-   * doğrulayın (ör. fetchProducts sonrası `seller.products.listProducts`).
+   * GET /integrations/jobs?jobId=... (droplet) — iş durumunu ve sonucunu tek istekte verir.
+   * Ürün getirme işinde: bittiyse `data.products` (+ `data.productsPagination`), sürüyor ya da hata ise
+   * `data.products = null`. `limit` / `page` yalnız ürün listesini sayfalar. İş kaydı 24 saat tutulur.
    */
-  job(jobId: string | number): Promise<PartnerResult<unknown>>;
+  job(jobId: string | number, options?: PartnerJobOptions): Promise<PartnerResult<PartnerJobResult>>;
+}
+
+/** `seller.integration(resourceName)` — tek entegrasyona bağlı kısayol (aynı uçlar). */
+export interface PixaSellerIntegration {
+  readonly resourceName: string;
+  setup(credentials: Record<string, unknown>): Promise<PartnerResult<PartnerIntegrationStatus>>;
+  status(): Promise<PartnerResult<PartnerIntegrationStatus>>;
+  disconnect(): Promise<PartnerResult<PartnerIntegrationStatus>>;
+  fetchProducts(): Promise<PartnerResult<PartnerJobStart>>;
+  job(jobId: string | number, options?: PartnerJobOptions): Promise<PartnerResult<PartnerJobResult>>;
 }
 
 /** İstek yöntemi + yol + seçenekler; client.ts bu çağrıyı retry/timeout/hata eşlemesiyle yürütür. */
 export type PartnerCall = (
   operationId: string,
-  method: 'get' | 'post' | 'delete',
+  method: 'get' | 'post' | 'put' | 'delete',
   url: string,
   options?: { query?: Record<string, unknown>; body?: unknown; path?: Record<string, unknown> },
 ) => Promise<PartnerResult<any>>;
 
 /** GET (idempotent) partner operasyonları — 5xx retry yalnız bunlarda güvenli. */
 export const PARTNER_IDEMPOTENT_OPS = new Set<string>([
-  'partnerListAvailableIntegrations',
+  'partnerAvailableIntegrations',
   'partnerListSellers',
   'partnerGetSeller',
   'partnerGetIntegrationStatus',
   'partnerGetJob',
+  'partnerUsage',
 ]);
 
-/** `pixa.partner` nesnesini kurar. */
-export function createPartner(call: PartnerCall): PixaPartner {
+/** Boş olmayan resourceName'i string'e çevirir; boşsa fırlatır. */
+function requireResourceName(resourceName: ResourceNameLike): string {
+  let value = resourceName == null ? '' : String(resourceName).trim();
+  if (value == '') {
+    throw new Error('resourceName zorunludur (ör. ResourceName.Ticimax).');
+  }
+  return value;
+}
+
+/** Tanımsız alanları atarak sorgu nesnesi kurar. */
+function compactQuery(source: Record<string, unknown>): Record<string, unknown> | undefined {
+  let query: Record<string, unknown> = {};
+  for (let key of Object.keys(source)) {
+    if (source[key] != null) { query[key] = source[key]; }
+  }
+  return Object.keys(query).length ? query : undefined;
+}
+
+/**
+ * `pixa.partner` nesnesini kurar.
+ * @param labCall lab'e (labUrl + /api/partner/v1) giden çağrı
+ * @param dropletCall droplet'e satıcı başlığı OLMADAN giden çağrı
+ */
+export function createPartner(labCall: PartnerCall, dropletCall: PartnerCall): PixaPartner {
+  let sellers: PixaPartnerSellers = {
+    list(options?: ListSellersOptions) {
+      let o = options || {};
+      let query = compactQuery({ limit: o.limit, offset: o.offset, q: o.q });
+      return labCall('partnerListSellers', 'get', '/sellers', { query });
+    },
+    get(sellerRef: string) {
+      return labCall('partnerGetSeller', 'get', '/sellers/{sellerRef}', { path: { sellerRef } });
+    },
+    create(input: CreateSellerInput) {
+      return labCall('partnerCreateSeller', 'post', '/sellers', { body: input });
+    },
+  };
   return {
-    listAvailableIntegrations() {
-      return call('partnerListAvailableIntegrations', 'get', '/partner/integrations/available');
+    availableIntegrations() {
+      return labCall('partnerAvailableIntegrations', 'get', '/integrations/available');
     },
-    async listSellers(options?: ListSellersOptions) {
-      let query = (options && options.query) || undefined;
-      let res = await call('partnerListSellers', 'get', '/partner/sellers', { query });
-      let raw: any = res.raw;
-      return Object.assign(res, { total: raw && raw.total != null ? raw.total : undefined });
-    },
-    getSeller(id: string | number) {
-      return call('partnerGetSeller', 'get', '/partner/sellers/{id}', { path: { id } });
+    sellers,
+    usage(options?: PartnerUsageOptions) {
+      let query = compactQuery({ days: options ? options.days : undefined });
+      return dropletCall('partnerUsage', 'get', '/partner/usage', { query });
     },
   };
 }
 
-/** Satıcı görünümünde `integration(platform)` nesnesini kurar. */
-export function createSellerIntegration(call: PartnerCall, platform: string): PixaSellerIntegration {
-  if (!platform || typeof platform != 'string') {
-    throw new Error('integration(platform): platform adı zorunludur (ör. "Ticimax").');
-  }
-  let path = { platform };
+/**
+ * Satıcı görünümündeki `integrations` nesnesini kurar.
+ * @param labCall lab çağrısı (satıcı yolda)
+ * @param sellerCall droplet çağrısı (X-Pixa-Seller başlıklı)
+ * @param sellerRef satıcı kimliği (sellerRef ya da accountId)
+ */
+export function createSellerIntegrations(labCall: PartnerCall, sellerCall: PartnerCall, sellerRef: string): PixaSellerIntegrations {
+  let integrationPath = '/sellers/{sellerRef}/integrations/{resourceName}';
+  let pathOf = (resourceName: ResourceNameLike) => ({ sellerRef, resourceName: requireResourceName(resourceName) });
   return {
-    platform,
-    setup(credentials: Record<string, unknown>) {
-      let body = { platform, credentials };
-      return call('partnerSetupIntegration', 'post', '/partner/integrations', { body });
+    setup(resourceName: ResourceNameLike, credentials: Record<string, unknown>) {
+      let path = pathOf(resourceName);
+      return labCall('partnerSetupIntegration', 'put', integrationPath, { path, body: { credentials } });
     },
-    status() {
-      return call('partnerGetIntegrationStatus', 'get', '/partner/integrations/{platform}', { path });
+    status(resourceName: ResourceNameLike) {
+      let path = pathOf(resourceName);
+      return labCall('partnerGetIntegrationStatus', 'get', integrationPath, { path });
     },
-    disconnect() {
-      return call('partnerDisconnectIntegration', 'delete', '/partner/integrations/{platform}', { path });
+    disconnect(resourceName: ResourceNameLike) {
+      let path = pathOf(resourceName);
+      return labCall('partnerDisconnectIntegration', 'delete', integrationPath, { path });
     },
-    fetchProducts() {
-      let body = { platform, action: 'fetchProducts' };
-      return call('partnerFetchProducts', 'post', '/integrations/market-task', { body });
+    fetchProducts(resourceName: ResourceNameLike) {
+      let body = { resourceName: requireResourceName(resourceName), action: 'fetchProducts' };
+      return sellerCall('partnerFetchProducts', 'post', '/integrations/market-task', { body });
     },
-    job(jobId: string | number) {
-      return call('partnerGetJob', 'get', '/integrations/jobs', { query: { jobId } });
+    job(jobId: string | number, options?: PartnerJobOptions) {
+      let o = options || {};
+      let query = compactQuery({ jobId, limit: o.limit, page: o.page });
+      return sellerCall('partnerGetJob', 'get', '/integrations/jobs', { query });
     },
+  };
+}
+
+/** `seller.integration(resourceName)` kısayolunu kurar — integrations nesnesine bağlanır. */
+export function bindSellerIntegration(integrations: PixaSellerIntegrations, resourceName: ResourceNameLike): PixaSellerIntegration {
+  let name = requireResourceName(resourceName);
+  return {
+    resourceName: name,
+    setup: (credentials: Record<string, unknown>) => integrations.setup(name, credentials),
+    status: () => integrations.status(name),
+    disconnect: () => integrations.disconnect(name),
+    fetchProducts: () => integrations.fetchProducts(name),
+    job: (jobId: string | number, options?: PartnerJobOptions) => integrations.job(jobId, options),
   };
 }
 
@@ -178,6 +322,6 @@ export function createSellerIntegration(call: PartnerCall, platform: string): Pi
 export function sellerRequiredError(): PixaApiError {
   return new PixaApiError({
     code: PARTNER_ERROR_CODES.sellerRequired,
-    message: 'integration() yalnız satıcı görünümünde kullanılabilir: pixa.useSeller(id).integration(platform).',
+    message: 'integration() yalnız satıcı görünümünde kullanılabilir: pixa.useSeller(ref).integration(resourceName).',
   });
 }

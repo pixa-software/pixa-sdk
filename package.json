@@ -1,6 +1,6 @@
 {
   "name": "@pixasoftware/sdk",
-  "version": "0.3.0-beta.0",
+  "version": "0.3.0",
   "description": "Official TypeScript/JavaScript SDK for the Pixa Public API (Türkiye e-commerce operations: marketplaces, storefronts, shipping, ERP, e-invoicing).",
   "license": "MIT",
   "private": false,
@@ -59,7 +59,8 @@
     "contract": "node --test test/contract.test.mjs",
     "contract:live": "node scripts/contract-live.mjs",
     "clean": "rm -rf dist generated",
-    "prepublishOnly": "npm run generate && npm run build"
+    "prepublishOnly": "npm run generate && npm run build",
+    "gen:resource-name": "node scripts/gen-resource-name.mjs"
   },
   "dependencies": {
     "@hey-api/client-fetch": "^0.10.0"

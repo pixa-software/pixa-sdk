@@ -1,67 +1,67 @@
 // Partner akışı: bir satıcıya Ticimax entegrasyonu kurup ürünlerini çekmek.
 //
 //   nvm use 20 && npm run build
-//   PIXA_EMAIL=... PIXA_API_TOKEN=... SELLER_ID=... \
-//   PIXA_BASE_URL=http://localhost:3000 \            # opsiyonel (lokal droplet)
+//   PIXA_EMAIL=... PIXA_API_TOKEN=... SELLER_REF=... \
 //   TICIMAX_SITE=... TICIMAX_API_KEY=... \           # opsiyonel (kurulum için)
 //   node examples/partner-ticimax.mjs
 //
 // Ya da: node --env-file=examples/.env examples/partner-ticimax.mjs  (Node 20.6+)
+// Adres girilmez: SDK oturum açarken (POST /api/public/session) firmanızın API adresini kendisi bulur.
 // API token ve Ticimax anahtarı hiçbir adımda ekrana yazdırılmaz.
-import { createPixaClient, PixaApiError } from '../dist/index.js';
+import { createPixaClient, PixaApiError, ResourceName } from '../dist/index.js';
 
 let env = process.env;
 let email = env.PIXA_EMAIL;
 let apiToken = env.PIXA_API_TOKEN;
-let baseUrl = env.PIXA_BASE_URL || undefined;
-let sellerId = env.SELLER_ID;
+let sellerRef = env.SELLER_REF;
 let ticimaxSite = env.TICIMAX_SITE;
 let ticimaxApiKey = env.TICIMAX_API_KEY;
 
-if (!email || !apiToken || !sellerId) {
-  console.error('PIXA_EMAIL, PIXA_API_TOKEN ve SELLER_ID gerekli (bkz. examples/.env.example).');
+if (!email || !apiToken || !sellerRef) {
+  console.error('PIXA_EMAIL, PIXA_API_TOKEN ve SELLER_REF gerekli (bkz. examples/.env.example).');
   process.exit(1);
 }
 
 let sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let step = (n, title) => console.log(`\n[${n}] ${title}`);
 
-let pixa = createPixaClient({ baseUrl, auth: { email, apiToken }, timeoutMs: 30000 });
+let pixa = createPixaClient({ auth: { email, apiToken }, timeoutMs: 30000 });
 
 try {
-  step(1, 'Kimlik (/me)');
-  let me = await pixa.system.getCurrentUser();
-  let partner = me.data.partner;
-  console.log(`  userId=${me.data.userId} partner=${partner ? partner.enabled : 'yok'}`
+  step(1, 'Oturum (connect)');
+  let session = await pixa.connect();
+  let partner = session.partner;
+  console.log(`  firma=${session.account ? session.account.companyTitle : '-'} partner=${partner ? partner.enabled : 'yok'}`
     + (partner ? ` satıcı sayısı=${partner.sellerCount}` : ''));
 
   step(2, 'Kurulabilir entegrasyonlar');
-  let available = await pixa.partner.listAvailableIntegrations();
+  let available = await pixa.partner.availableIntegrations();
   for (let it of available.data || []) {
     let fields = (it.fields || []).map((f) => f.key + (f.required ? '*' : '')).join(', ');
-    console.log(`  ${it.platform}: ${fields}`);
+    console.log(`  ${it.resourceName}: ${fields}`);
   }
 
   step(3, 'Satıcılar (ilk 10)');
-  let sellers = await pixa.partner.listSellers({ query: { limit: 10 } });
-  console.log(`  toplam=${sellers.total != null ? sellers.total : '?'}`);
+  let sellers = await pixa.partner.sellers.list({ limit: 10 });
+  let total = sellers.pagination ? sellers.pagination.total : null;
+  console.log(`  toplam=${total != null ? total : '?'}`);
   for (let s of sellers.data || []) {
-    console.log(`  #${s.accountId} ${s.sellerRef || '-'} ${s.companyTitle || ''} [${(s.integrations || []).join(', ')}]`);
+    console.log(`  ${s.sellerRef} ${s.companyTitle || ''} (${s.status}) [${(s.integrations || []).join(', ')}]`);
   }
 
-  step(4, `Satıcı görünümü (useSeller ${sellerId})`);
-  let seller = pixa.useSeller(sellerId);
-  let ticimax = seller.integration('Ticimax');
+  step(4, `Satıcı görünümü (useSeller ${sellerRef})`);
+  let seller = pixa.useSeller(sellerRef);
+  let ticimax = seller.integration(ResourceName.Ticimax);
 
   step(5, 'Ticimax durumu');
   let st = await ticimax.status();
-  console.log(`  ${st.data.platform}: ${st.data.status}`);
+  console.log(`  ${st.data.resourceName}: ${st.data.status}`);
 
   if (ticimaxSite && ticimaxApiKey) {
     step(6, 'Ticimax kurulumu (setup)');
     // Anahtar adları (site, ApiKey, ssl) 2. adımdaki Ticimax `fields` listesiyle aynı olmalı.
     let setup = await ticimax.setup({ site: ticimaxSite, ApiKey: ticimaxApiKey, ssl: "1" });
-    console.log(`  ${setup.data.platform}: ${setup.data.status}`);
+    console.log(`  ${setup.data.resourceName}: ${setup.data.status}`);
   } else {
     step(6, 'Kurulum atlandı (TICIMAX_SITE / TICIMAX_API_KEY yok)');
   }
@@ -72,22 +72,22 @@ try {
   console.log(`  jobId=${jobId != null ? jobId : '(dönmedi)'}`);
 
   if (jobId != null) {
-    step(8, 'İş durumu (5 deneme, 3 sn arayla)');
+    step(8, 'İş durumu ve sonucu (5 deneme, 3 sn arayla)');
     for (let i = 1; i <= 5; i++) {
-      let job = await ticimax.job(jobId);
+      let job = await ticimax.job(jobId, { limit: 5 });
       let jobs = job.data && Array.isArray(job.data.jobs) ? job.data.jobs : [];
       let state = jobs.length > 0 ? jobs[0].status : 'bulunamadı';
       console.log(`  deneme ${i}: ${state}`);
+      if (state == 'finished') {
+        let pg = job.data.productsPagination;
+        console.log(`  toplam ürün=${pg && pg.total != null ? pg.total : '?'}`);
+        for (let p of job.data.products || []) {
+          console.log(`  #${p.id} ${p.sku || ''} ${p.name || ''}`);
+        }
+      }
       if (state == 'finished' || state == 'error') { break; }
       if (i < 5) { await sleep(3000); }
     }
-  }
-
-  step(9, 'Satıcının ürünleri (ilk sayfa)');
-  let products = await seller.products.listProducts({ query: { limit: 5 } });
-  console.log(`  toplam=${products.pagination ? products.pagination.total : products.count}`);
-  for (let p of products.data || []) {
-    console.log(`  #${p.id} ${p.sku || ''} ${p.name || ''}`);
   }
 } catch (e) {
   if (e instanceof PixaApiError) {

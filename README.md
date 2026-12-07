@@ -1,12 +1,11 @@
 # @pixasoftware/sdk
 
-**Tek API — tüm satış kanalları.** Pixa; pazaryerlerini, e-ticaret altyapılarını, ERP'leri, e-fatura
-sağlayıcılarını ve kargo firmalarını **tek bir çatı altında** birleştiren e-ticaret operasyon platformudur.
-`@pixasoftware/sdk` bu platformun **Pixa Public API**'sine tipli, ergonomik erişim verir: siparişten ürüne, stok ve
-**depo yönetiminden** faturaya kadar her şeyi **tek SDK** ile yönetin.
+**Satıcılarınızı Pixa'ya bağlayın, ürünlerini tek API ile alın.**
 
-> _One API for every sales channel — orders, products, inventory, warehouse, invoicing and shipping across
-> 75+ marketplace, e-commerce, ERP, e-invoice and cargo integrations._
+`@pixasoftware/sdk`, Pixa Public API'nin resmi TypeScript/JavaScript istemcisidir. **Partner** hesapları bu SDK ile
+kendi platformlarındaki satıcılar için Pixa'da hesap açar, satıcının e-ticaret sitesini bağlar ve ürünlerini tam
+veriyle (varyant, stok, fiyat, marka, kategori, görsel) çeker. Satıcının API adresini, kimlik bilgisini saklamayı ya da
+entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları sizin yerinize yönetir.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6)
 ![Node](https://img.shields.io/badge/Node-18%2B-339933)
@@ -16,255 +15,378 @@ sağlayıcılarını ve kargo firmalarını **tek bir çatı altında** birleşt
 
 ---
 
-## Neden @pixasoftware/sdk?
+## İçindekiler
 
-- 🔌 **Tek entegrasyon, tüm kanallar** — Trendyol, Hepsiburada, Amazon, Shopify, WooCommerce… hepsini
-  ayrı ayrı entegre etmek yerine Pixa'nın **birleşik modeli** üzerinden tek tip veriyle çalışırsınız.
-- 🧩 **Tam tipli** — 105 uç ve tüm modeller OpenAPI spec'inden üretilir; IDE otomatik tamamlar, `any` yok.
-- 📦 **Ergonomik** — `pixa.orders.listOrders(...)`; yanıt zarfı otomatik soyulur, `data` tipli döner.
-- 🔁 **Dayanıklı** — otomatik yeniden deneme (429/5xx backoff), `pixa.paginate()` ile tüm sayfalar,
-  tipli `PixaApiError` + `request_id`.
-- 🌐 **Her yerde** — Node 18+ ve modern tarayıcı (ESM + CJS + `.d.ts`).
+- [Nasıl çalışır?](#nasıl-çalışır)
+- [Kurulum](#kurulum)
+- [5 dakikada başlangıç](#5-dakikada-başlangıç)
+- [Adım adım partner akışı](#adım-adım-partner-akışı)
+- [Hata kodları](#hata-kodları)
+- [Güvenlik](#güvenlik)
+- [Satıcı adına diğer API'ler](#satıcı-adına-diğer-apiler)
+- [Genel kullanım: sayfalama, yeniden deneme, hız limiti](#genel-kullanım)
+- [Geliştirme](#geliştirme)
 
-```ts
-import { createPixaClient } from '@pixasoftware/sdk';
+---
 
-const pixa = createPixaClient({
-  auth: { email: 'eposta@firma.com', apiToken: process.env.PIXA_API_TOKEN! },
-});
+## Nasıl çalışır?
 
-// Trendyol, Hepsiburada, Shopify… fark etmez — tek tip sipariş akışı:
-for await (const order of pixa.paginate(pixa.orders.listOrders, { query: { status: 4 } })) {
-  const label = await pixa.orders.getOrderCargoLabel({ path: { id: order.id } }); // kargo etiketi
-}
+```
+ Partner (siz)                         Pixa
+ ─────────────                         ────
+ 1. connect()            ───────────▶  Kimliğinizi ve IP'nizi doğrular, hesabınıza ait API adresini verir
+ 2. sellers.create()     ───────────▶  Satıcı için Pixa hesabı açar (depo ve raf hazır)
+ 3. integrations.setup() ───────────▶  Bilgileri satıcının sitesinde dener, doğruysa bağlar (anahtar şifreli saklanır)
+ 4. fetchProducts()      ───────────▶  Ürünleri arka planda çeker, size bir iş numarası (jobId) döner
+ 5. job(jobId)           ◀───────────  İş bitince ürünleri sayfa sayfa verir
 ```
 
----
+Dört kavram yeterli:
 
-## Tek API ardında neler var?
-
-Pixa aşağıdaki kanalları ve sistemleri **tek bir birleşik API** altında toplar. Siparişlerinizi,
-ürünlerinizi ve stoğunuzu hangi kanaldan gelirse gelsin **aynı modelle** okur/yazarsınız.
-
-### 🛒 Pazaryerleri
-Trendyol · Hepsiburada · **Amazon** · N11 · Çiçeksepeti · PttAVM · Pazarama · İdefix · Beymen · Boyner ·
-LC Waikiki · FLO · Modanisa · MediaMarkt · Temu · Farmazon · Ecza1
-
-> **Amazon — uçtan uca:** 21 ülke pazaryerine kadar tek entegrasyon; **FBA** (Amazon deposundan
-> gönderim + envanter senkronu), **Seller Flex** (kendi deposundan Amazon lojistiğiyle sevkiyat) ve
-> **FBM** (satıcı gönderimli) modellerinin tamamı desteklenir.
-> Resmi uygulama: [Amazon Selling Partner Appstore'da Pixa](https://sellercentral.amazon.com.tr/selling-partner-appstore/dp/amzn1.sp.solution.b2443509-ad59-4fd8-ba25-62ce71cec8fd?mons_sel_locale=en_GB)
-
-### 🏬 E-ticaret altyapıları
-Shopify · WooCommerce · İkas · Ticimax · T-Soft · IdeaSoft · OpenCart · Platinmarket · Faprika ·
-Ficommerce · KPCMS · Agesoft · ShopPHP · Argenova · özel XML besleme
-
-### 🧾 ERP & ön muhasebe
-Logo (Tiger 3 · J-Guar · Logo · Bulut ERP) · Mikro · Nebim V3 · Dia · Paraşüt · BizimHesap · Sentez ·
-Canias · Microsoft Dynamics AX · AS/400 · GizERP · Lexware Office · Billbee
-
-### 🧾 E-Fatura / E-Arşiv
-e-Logo · Uyumsoft · EDM · DigitalPlanet · QNB Finansbank (eFinans) · Logo e-Fatura · Trendyol e-Faturam ·
-N11 Faturam
-
-### 🚚 Kargo & gönderi
-Yurtiçi Kargo · Aras Kargo · MNG · Sürat Kargo · PTT · Hepsijet · Sendeo · Scotty · Bolt · UPS · DHL ·
-Ceva Logistics · Navlungo · Geliver · Kargola · Packupp · Bovo · Asil · Interline Express · PTS · UMT Logistic
-
-### 📦 Fulfillment & 3PL
-Oplog · Hepsilojistik · Carrtell
-
-### 🏭 Pixa WMS — Depo yönetimi
-Pixa'nın **kendi depo yönetimi**: çok depolu stok, raf ve raf-stok, stok hareketleri, iş emirleri,
-depolar arası transfer ve sayım — hepsi aynı API üzerinden.
-
-> _Katalog Pixa'nın belgelenmiş entegrasyonlarından türetilmiştir; yeni kanallar sürekli eklenir._
-
----
-
-## SDK ile neler yapabilirsiniz?
-
-Uçlar kaynaklara göre gruplanır — `pixa.<kaynak>.<operationId>()`:
-
-| Kaynak | Örnek yetenekler |
+| Kavram | Anlamı |
 |---|---|
-| `pixa.orders` | Sipariş list/okuma, kargo etiketi, kargo değiştirme, iade/sevkiyat, sorun teşhisi (`diagnoseOrder`/`diagnoseCargo`) |
-| `pixa.products` | Ürün/varyant list/okuma, güncelleme, katalog eşleşme teşhisi, görsel/fiyat/stok geçmişi |
-| `pixa.inventory` | Stok okuma/güncelleme, düşük stok, stok hareketleri, **depo/raf** |
-| `pixa.pricing` | Fiyat okuma/güncelleme |
-| `pixa.categories` | Kategori & filtre |
-| `pixa.account` | Müşteri, **fatura**, tanımlar, enum sözlüğü |
-| `pixa.integrations` | Entegrasyon & pazaryeri yönetimi |
-| `pixa.logs` | Log & ağ/işlem teşhisi |
-| `pixa.questions` · `pixa.notifications` · `pixa.system` | Soru-cevap, bildirimler, kimlik (`/me`) |
-| `pixa.partner` · `pixa.useSeller(id)` | Partner: satıcılar, satıcıya entegrasyon kurulumu (beta, aşağıya bakın) |
+| **Partner** | Siz. Pixa hesabınız partner olarak tanımlıdır; satıcılar adına işlem yapabilirsiniz. |
+| **Satıcı** | Sizin platformunuzdaki mağaza. Kendi kodunuzla (`sellerRef`, ör. `MAGAZA-42`) tanımlarsınız; Pixa ayrıca bir `accountId` verir. İkisiyle de seçebilirsiniz. |
+| **Entegrasyon** | Satıcının bağlı olduğu sistem (ör. Ticimax). Adlar `ResourceName` enum'undan gelir: `ResourceName.Ticimax`. |
+| **İş (job)** | Uzun süren işlemler (ürün getirme) arka planda çalışır; `jobId` ile durumunu ve sonucunu sorarsınız. |
 
 ---
 
 ## Kurulum
+
 ```bash
 npm install @pixasoftware/sdk
 ```
 
-## Hızlı başlangıç
+Node 18+ ya da modern bir tarayıcı gerekir. ESM, CommonJS ve TypeScript tipleri pakette hazırdır.
+
+**Kimlik bilgileri:** Pixa panelinde **Hesabım > API Token** ekranından token alırsınız. Kimlik doğrulama e-posta + API
+token ile yapılır. Token'ı koda gömmeyin, ortam değişkeninden okuyun.
+
+---
+
+## 5 dakikada başlangıç
+
+Bir satıcı açıp Ticimax mağazasını bağlayan ve ürünlerini alan tam örnek:
+
 ```ts
-import { createPixaClient, PixaApiError } from '@pixasoftware/sdk';
+import { createPixaClient, ResourceName, PixaApiError } from '@pixasoftware/sdk';
 
 const pixa = createPixaClient({
-  // baseUrl opsiyonel: verilmezse e-postadan otomatik çözülür (aşağıya bakın)
-  auth: { email: 'eposta@firma.com', apiToken: process.env.PIXA_API_TOKEN! },
+  auth: { email: process.env.PIXA_EMAIL!, apiToken: process.env.PIXA_API_TOKEN! },
 });
 
-const me = await pixa.system.getCurrentUser();        // me.data: UserContext
-const orders = await pixa.orders.listOrders({ query: { limit: 5, status: 4 } });
-console.log(orders.data, orders.pagination, orders.count);
+// 1) Bağlan
+const session = await pixa.connect();
+console.log(session.partner); // { enabled: true, sellerCount: 12 }
 
-const label = await pixa.orders.getOrderCargoLabel({ path: { id: 123 } }); // CargoLabel
+// 2) Satıcı aç (sizin platformunuzdaki mağaza kodu ile)
+await pixa.partner.sellers.create({ sellerRef: 'MAGAZA-42', companyTitle: 'Örnek Moda Ltd.' });
+
+// 3) Satıcının Ticimax mağazasını bağla
+const seller = pixa.useSeller('MAGAZA-42');
+await seller.integrations.setup(ResourceName.Ticimax, {
+  site: 'www.ornekmoda.com',
+  ApiKey: process.env.TICIMAX_API_KEY,
+  ssl: '1',
+});
+
+// 4) Ürünleri getirme işini başlat
+const started = await seller.integrations.fetchProducts(ResourceName.Ticimax);
+const jobId = started.data.jobId!;
+
+// 5) İş bitene kadar bekle (10 sn arayla, en fazla ~10 dk), sonra ürünleri sayfa sayfa al
+let job = await seller.integrations.job(jobId, { limit: 50 });
+for (let i = 0; i < 60 && job.data.jobs[0].status == 'running'; i++) {
+  await new Promise((r) => setTimeout(r, 10_000));
+  job = await seller.integrations.job(jobId, { limit: 50 });
+}
+console.log(job.data.productsPagination); // { total, limit, offset, hasMore, nextOffset }
+console.log(job.data.products);           // ürünler (tam veri)
 ```
 
-## İstek/yanıt biçimi
-- **İstek argümanları** OpenAPI'den gelir: `{ query: {...} }` (filtre/sayfalama), `{ path: {...} }` (yoldaki id),
-  `{ body: {...} }` (POST/PUT gövdesi). IDE otomatik tamamlar.
-- **Yanıt** zarfı soyulur; her çağrı şunu döner:
+Çalışır bir örnek: [`examples/partner-ticimax.mjs`](./examples/partner-ticimax.mjs)
+(ortam değişkenleri: [`examples/.env.example`](./examples/.env.example)).
+
+---
+
+## Adım adım partner akışı
+
+### 1. Bağlanma
+
+```ts
+const pixa = createPixaClient({ auth: { email, apiToken } });
+const session = await pixa.connect();
+session.account; // { uuid, email, companyTitle }
+session.partner; // partner hesabında { enabled: true, sellerCount }, değilse null
+```
+
+- API adresi girmezsiniz. SDK ilk istekte oturum açar, hesabınıza ait API adresini öğrenir ve bir kez saklar.
+- `connect()` çağırmak zorunlu değildir; ilk istek oturumu kendisi açar. Hesap bilgisini görmek için kullanışlıdır.
+- Partner hesabında istek yalnız **izin verilen IP adreslerinden** kabul edilir (bkz. [Güvenlik](#güvenlik)).
+
+### 2. Kurulabilir entegrasyonlar
+
+Satıcılarınız için hangi sistemleri bağlayabileceğinizi ve her birinin istediği alanları listeler:
+
+```ts
+const available = await pixa.partner.availableIntegrations();
+// [{ resourceName: 'Ticimax', fields: [{ key: 'site', required: true, secret: false }, ...] }]
+```
+
+Şu an partner kurulumunda desteklenen entegrasyon:
+
+| Entegrasyon | Alan | Zorunlu | Açıklama |
+|---|---|---|---|
+| `ResourceName.Ticimax` | `site` | ✅ | Mağaza adresi, ör. `www.ornekmoda.com` |
+| | `ApiKey` | ✅ | Ticimax web servis üye kodu. **Gizli**: şifreli saklanır, hiçbir yanıtta geri dönmez. |
+| | `ssl` | — | `'1'` ise mağazaya `https` ile bağlanılır. |
+
+Yeni entegrasyonlar eklendikçe bu listede görünür; kodunuzu `availableIntegrations()` üzerinden kurarsanız değişiklik
+gerekmez.
+
+### 3. Satıcı açma ve listeleme
+
+```ts
+// Aç — sellerRef sizin kodunuzdur, partner içinde benzersiz olmalı
+const created = await pixa.partner.sellers.create({ sellerRef: 'MAGAZA-42', companyTitle: 'Örnek Moda Ltd.' });
+created.data; // { sellerRef, accountId, companyTitle, status, createdAt, integrations: [] }
+
+// Tek satıcı
+await pixa.partner.sellers.get('MAGAZA-42');
+
+// Liste (arama + sayfalama)
+const page = await pixa.partner.sellers.list({ q: 'MAGAZA', limit: 20, offset: 0 });
+page.data;       // satıcılar; her birinde bağlı entegrasyonlar (integrations)
+page.pagination; // { total, limit, offset, hasMore, nextOffset }
+```
+
+- Aynı `sellerRef` ikinci kez açılırsa `seller_ref_exists` (409) döner; mevcut satıcı bozulmaz.
+- Yeni açılan satıcı hemen kullanılabilir; ek bekleme gerekmez.
+
+### 4. Satıcı adına çalışma: `useSeller`
+
+```ts
+const seller = pixa.useSeller('MAGAZA-42'); // sellerRef ya da accountId
+```
+
+`useSeller` **istek atmaz**; yalnızca bu satıcı adına çalışan bir görünüm döner. Bu görünümden yapılan her istek o
+satıcının verisine gider; ana istemciniz (`pixa`) partner hesabınız olarak kalır.
+
+### 5. Entegrasyonu bağlama, durumunu görme, kaldırma
+
+```ts
+await seller.integrations.setup(ResourceName.Ticimax, { site, ApiKey, ssl: '1' });
+// → { resourceName: 'Ticimax', status: 'connected' }
+
+await seller.integrations.status(ResourceName.Ticimax);
+// → { resourceName: 'Ticimax', status: 'connected' | 'not_connected' }
+
+await seller.integrations.disconnect(ResourceName.Ticimax);
+// → bağlantı pasife alınır; satıcının verisi silinmez
+```
+
+- `setup` bilgileri **kaydetmeden önce** satıcının sitesinde dener. Bilgiler yanlışsa `invalid_credentials` (422)
+  döner ve **hiçbir şey kaydedilmez**; satıcının varsa önceki çalışan bağlantısı olduğu gibi kalır.
+- Aynı satıcıya `setup` tekrar çağrılırsa bilgiler güncellenir.
+- Tek entegrasyonla çalışıyorsanız kısayol kullanabilirsiniz:
+
   ```ts
-  { data: T, pagination?, count?, requestId?: string, raw: unknown }
+  const ticimax = seller.integration(ResourceName.Ticimax);
+  await ticimax.status();
+  await ticimax.fetchProducts();
   ```
 
-## Kimlik doğrulama
-HTTP Basic: **kullanıcı adı = e-posta**, **parola = API token** (Pixa panel > Hesabım > API Token).
-Token asla loglanmaz.
-```ts
-createPixaClient({ auth: { email, apiToken } });
-```
-Token'ı koda gömmeyin; ortam değişkeninden okuyun (`process.env.PIXA_API_TOKEN`).
+### 6. Ürünleri getirme
 
-## baseUrl — opsiyonel (otomatik çözümleme)
-`baseUrl` **opsiyoneldir.** Verilmezse SDK, ilk istekte e-postadan firmanın taban URL'ini `resolveUrl`'den
-(varsayılan `https://lab.pixasoftware.com/api/public/resolve`) bir kez çözer ve cache'ler — müşterinin
-firmaya özel API adresini bilmesine gerek kalmaz. E-posta URL'e konmaz; `Authorization: Basic` ile gönderilir.
+Ürün getirme satıcının katalog büyüklüğüne göre birkaç dakika sürebilir, bu yüzden arka planda çalışır:
+
 ```ts
-// baseUrl vermeden (otomatik çözümleme):
-const pixa = createPixaClient({ auth: { email, apiToken } });
-// veya açıkça (çözümleme atlanır):
-const pixa = createPixaClient({ baseUrl: 'https://<firma>.pixa.../api/public/v1', auth: { email, apiToken } });
-// çözülen baseUrl'i saklamak isteyen uygulama:
-createPixaClient({ auth, onResolve: (url) => cacheIt(url) });
+const { data } = await seller.integrations.fetchProducts(ResourceName.Ticimax);
+const jobId = data.jobId;
+
+const job = await seller.integrations.job(jobId, { limit: 50, page: 1 });
+job.data.jobs[0].status;      // 'running' | 'finished' | 'error'
+job.data.products;            // iş bittiyse ürünler; sürüyorsa ya da hata aldıysa null
+job.data.productsPagination;  // { total, limit, offset, hasMore, nextOffset }
 ```
 
-## Partner kullanımı (beta)
-Partner hesapları, kendilerine bağlı **satıcılar** adına çalışır. Satıcı bağlamı her istekte
-`X-Pixa-Seller: <id>` başlığıyla taşınır; bunu elle eklemezsiniz — `pixa.useSeller(id)` görünümü ekler.
+- Durumu **10 saniyede bir** sorgulamanız yeterlidir; daha sık sorgulamak işi hızlandırmaz, hız limitinizi tüketir.
+- Sonraki sayfa için `page` değerini artırın (`hasMore` `false` olana kadar).
+- İş kaydı **24 saat** tutulur. Sonrasında ürünlere [satıcı adına ürün API'si](#satıcı-adına-diğer-apiler) ile ulaşırsınız.
+- Satıcıda bağlantı yoksa `fetchProducts` `seller_not_connected` (409) döner; önce `setup` yapın.
+
+**Ürün verisi** Pixa panelindeki "dışarı aktar" ile aynı kapsamdadır. Başlıca alanlar:
+
+| Alan | İçerik |
+|---|---|
+| `id`, `uuid`, `name`, `sku`, `barcode` | Ürün kimliği |
+| `price`, `salePrice`, `currency`, `vatRate` | Fiyat ve vergi |
+| `realStock` | Stok |
+| `brand` | Marka |
+| `categories` | Kategoriler (`id`, `name`, `code`) |
+| `images` | Görseller (Pixa CDN adresleriyle) |
+| `variants` | Varyantlar: kendi barkod, SKU, stok, fiyat ve özellikleri (renk, beden…) |
+| `filterValues` | Filtre/özellik değerleri |
+| `fullDescription`, `shortDescription` | Açıklamalar |
+| `desi`, `weight`, `width`, `height`, `length` | Kargo ölçüleri |
+
+Bir alan satıcının sisteminde boşsa yanıtta da boş gelir (ör. görseli olmayan ürünlerde `images: []`).
+
+### 7. Kullanım özeti
+
+Partner hesabınızın API kullanımını toplam ve satıcı bazında görürsünüz:
+
 ```ts
-const pixa = createPixaClient({ auth: { email, apiToken } });
-
-const me = await pixa.system.getCurrentUser();          // me.data.partner?: { enabled, sellerCount }
-const available = await pixa.partner.listAvailableIntegrations(); // [{ platform, fields: [{ key, required }] }]
-const sellers = await pixa.partner.listSellers({ query: { sellerRef: 'S-1', limit: 20, offset: 0 } });
-sellers.data; sellers.total;                             // [{ accountId, sellerRef, companyTitle, integrations }]
-await pixa.partner.getSeller(1234);
-
-// Satıcı görünümü: İSTEK ATMAZ; aynı API, her isteğe X-Pixa-Seller eklenir. Ana istemci başlıksız kalır.
-const seller = pixa.useSeller(1234);
-await seller.products.listProducts({ query: { limit: 50 } }); // tüm kaynaklar + paginate çalışır
-
-const ticimax = seller.integration('Ticimax');
-await ticimax.setup({ site: '...', apiKey: process.env.TICIMAX_API_KEY }); // { platform, status: 'connected' }
-await ticimax.status();                                  // { platform, status: 'connected' | 'not_connected' }
-const { data } = await ticimax.fetchProducts();          // data.jobId
-await ticimax.job(data.jobId);                           // GET /integrations/jobs?jobId=... (finished ≠ ürünler yüklendi)
-await ticimax.disconnect();
-```
-- `integration()` yalnız satıcı görünümündedir; ana istemcide istek atmadan `PixaApiError` (`code: 'seller_required'`) fırlatır.
-- `job()` durumu `finished` ise **tetikleme tamamlanmıştır**; ürünlerin/verinin yüklendiği garanti değildir.
-  Sonucu ilgili uçla doğrulayın (ör. `fetchProducts` sonrası `seller.products.listProducts(...)`).
-- `useSeller()` hem Pixa `accountId` hem partnerin `sellerRef` kodunu kabul eder. Aynı `sellerRef` birden çok
-  satıcıda tanımlıysa istek `seller_ambiguous` (409) ile reddedilir; o satıcıyı `accountId` ile seçin.
-- Partner hata kodları (`e.code`): `seller_required`, `seller_not_allowed` (403), `seller_not_found` (404),
-  `seller_ambiguous` (409), `seller_not_connected` (409), `invalid_credentials` (422). Sabitler: `PARTNER_ERROR_CODES`.
-- Uçtan uca örnek: [`examples/partner-ticimax.mjs`](./examples/partner-ticimax.mjs) (ortam değişkenleri: `examples/.env.example`).
-- Lokal sunucu: `baseUrl: 'http://localhost:3000'` gibi yalnız origin verilirse SDK `/api/public/v1` yolunu ekler.
-
-## Otomatik sayfalama
-```ts
-for await (const order of pixa.paginate(pixa.orders.listOrders, { query: { limit: 100, status: 4 } })) {
-  // SDK bir sonraki sayfayı otomatik çeker (pagination.hasMore/nextOffset)
-}
+const usage = await pixa.partner.usage({ days: 30 });
+usage.data;         // toplam istek / hata sayıları
+usage.data.sellers; // satıcı bazında kırılım
 ```
 
-## Yeniden deneme (retry/backoff)
-Varsayılan açık: **429 her metotta**, **5xx yalnız GET/idempotent** uçlarda (POST/PUT 5xx'te tekrar edilmez).
-`Retry-After` başlığına saygılıdır; aksi halde üstel backoff + jitter.
-```ts
-createPixaClient({
-  baseUrl, auth,
-  retry: { attempts: 2, baseDelayMs: 300, maxDelayMs: 5000 }, // varsayılan
-  // retry: false,   // tamamen kapat
-  timeoutMs: 30000,  // istek zaman aşımı (opsiyonel)
-});
-```
+---
 
-## Hata yönetimi
+## Hata kodları
+
+Tüm hatalar `PixaApiError` olarak fırlatılır. `e.code` makine-okunur koddur; kararınızı ona göre verin.
+
 ```ts
 try {
-  await pixa.orders.diagnoseOrder({ path: { id: 999 } });
+  await seller.integrations.setup(ResourceName.Ticimax, { site, ApiKey });
 } catch (e) {
-  if (e instanceof PixaApiError) {
-    e.statusCode; // 404
-    e.code;       // 'not_found' | 'rate_limited' | 'timeout' | 'network_error' | ...
-    e.message; e.requestId; e.operationId;
-    e.retryAfter; // 429'da beklenecek saniye
-    e.details;    // API'nin ham hata nesnesi
+  if (e instanceof PixaApiError && e.code == 'invalid_credentials') {
+    // Satıcıdan bilgileri kontrol etmesini isteyin
   }
 }
 ```
 
-## Hız limiti (rate limit)
-Pixa API'de her hesap **dakikada 100 istek** gönderebilir. Her yanıtta `X-RateLimit-Limit`,
-`X-RateLimit-Remaining` ve `X-RateLimit-Reset` başlıkları döner. Limit aşılınca API **HTTP 429** ve
-`Retry-After` başlığı döner; SDK bu durumda `Retry-After` kadar bekleyip isteği otomatik tekrarlar.
-Tekrar sonrası da limit sürerse `PixaApiError` (`code: 'rate_limited'`, `retryAfter`, `details.how_to_fix`) fırlatılır.
+| `e.code` | HTTP | Ne oldu? | Ne yapmalı? |
+|---|---|---|---|
+| `unauthorized` | 401 | E-posta ya da API token yanlış | Panelden token'ı kontrol edin |
+| `ip_not_allowed` | 403 | İstek izinli olmayan bir IP'den geldi | Sunucu IP'nizi Pixa'ya bildirin |
+| `partner_not_allowed` | 403 | Hesap partner olarak tanımlı değil | Pixa ile iletişime geçin |
+| `seller_not_allowed` | 403 | Hesap satıcı adına işlem yapamaz | Partner hesabınızla çağırın |
+| `seller_required` | — | `integration()` satıcı seçilmeden çağrıldı (istek atılmaz) | `pixa.useSeller(ref)` kullanın |
+| `seller_not_found` | 404 | Bu `sellerRef` / `accountId` partnerinizde yok | Kodu kontrol edin ya da satıcıyı açın |
+| `seller_ref_exists` | 409 | Bu `sellerRef` zaten kayıtlı | Mevcut satıcıyı kullanın |
+| `seller_ambiguous` | 409 | Aynı `sellerRef` birden çok satıcıda | Satıcıyı `accountId` ile seçin |
+| `seller_not_connected` | 409 | Satıcıda bu entegrasyon bağlı değil | Önce `setup` yapın |
+| `unsupported_resource` | 400 | Bu entegrasyon partner kurulumunda yok | `availableIntegrations()` listesine bakın |
+| `invalid_credentials` | 422 | Satıcının bilgileri entegrasyonda reddedildi; hiçbir şey kaydedilmedi | Satıcıdan doğru bilgileri isteyin |
+| `test_unavailable` | 502 | Satıcının sistemine şu an ulaşılamadı; hiçbir şey kaydedilmedi | Biraz sonra tekrar deneyin |
+| `partner_unavailable` | 503 | Geçici sorun | Biraz sonra tekrar deneyin |
+| `rate_limited` | 429 | Hız limiti aşıldı | `e.retryAfter` saniye bekleyin (SDK önce kendisi dener) |
 
-Limite takılmamak için:
-- Aynı veriyi sık aralıklarla yoklamayın (polling); sonucu önbelleğe alın.
-- Tek tek kayıt istemek yerine liste uçlarını `pixa.paginate()` ile sayfalı kullanın.
-- Daha yüksek limite ihtiyacınız varsa developers@pixasoftware.com adresine yazın.
+Her hatada `e.requestId` bulunur; destek talebinde bu değeri paylaşmanız sorunu hızla bulmamızı sağlar. Kod sabitleri:
+`PARTNER_ERROR_CODES`, `SESSION_ERROR_CODES`.
 
-## İzleme
+---
+
+## Güvenlik
+
+- **IP izni:** Partner hesabından gelen istekler yalnız Pixa'ya bildirdiğiniz sunucu IP'lerinden kabul edilir.
+- **Satıcı bilgileri şifreli:** Entegrasyon anahtarları (ör. Ticimax `ApiKey`) Pixa'da şifreli saklanır, hiçbir yanıtta
+  ve logda görünmez. Bu bilgileri sizin tarafınızda saklamanız gerekmez.
+- **Token:** API token'ınızı yalnız sunucu tarafında kullanın; tarayıcıya ya da istemci uygulamasına koymayın.
+- **Veri ayrımı:** Her satıcının verisi ayrıdır; bir satıcı görünümünden yalnız o satıcının verisine erişilir.
+
+---
+
+## Satıcı adına diğer API'ler
+
+`useSeller` görünümü Pixa Public API'nin tamamını o satıcı adına kullanmanızı sağlar:
+
 ```ts
-createPixaClient({ baseUrl, auth, onRequestId: (id, ctx) => log(ctx.operationId, id, ctx.ok) });
+const seller = pixa.useSeller('MAGAZA-42');
+
+await seller.products.listProducts({ query: { limit: 50 } });
+await seller.orders.listOrders({ query: { limit: 20 } });
+await seller.inventory.listInventory({ query: { limit: 50 } });
+
+for await (const p of seller.paginate(seller.products.listProducts, { query: { limit: 100 } })) {
+  // tüm ürünler, sayfalar otomatik
+}
+```
+
+Kaynaklar `pixa.<kaynak>.<işlem>()` biçimindedir; IDE tüm işlemleri ve parametreleri otomatik tamamlar:
+
+| Kaynak | Örnek yetenekler |
+|---|---|
+| `products` | Ürün/varyant listeleme ve okuma, güncelleme, görsel/fiyat/stok geçmişi |
+| `orders` | Sipariş listeleme ve okuma, kargo etiketi, iade ve sevkiyat |
+| `inventory` | Stok okuma/güncelleme, düşük stok, stok hareketleri, depo ve raf |
+| `pricing` | Fiyat okuma/güncelleme |
+| `categories` | Kategori ve filtreler |
+| `account` | Müşteriler, faturalar, tanımlar |
+| `integrations` | Bağlı entegrasyonlar ve pazaryeri işlemleri |
+| `system` | Kimlik (`getCurrentUser`) |
+
+---
+
+## Genel kullanım
+
+### İstek ve yanıt biçimi
+- İstek argümanları: `{ query: {...} }` (filtre/sayfalama), `{ path: {...} }` (yoldaki id), `{ body: {...} }` (gövde).
+- Her çağrı şunu döner: `{ data, pagination?, count?, requestId?, raw }`. Yanıt zarfı SDK tarafından açılır.
+
+### Otomatik sayfalama
+```ts
+for await (const order of pixa.paginate(pixa.orders.listOrders, { query: { limit: 100 } })) {
+  // SDK sonraki sayfayı kendisi çeker
+}
+```
+
+### Yeniden deneme
+Varsayılan açıktır: **429** her istekte, **5xx** yalnız okuma isteklerinde yeniden denenir. `Retry-After` başlığına
+uyulur, yoksa artan bekleme süresi kullanılır.
+```ts
+createPixaClient({
+  auth,
+  retry: { attempts: 2, baseDelayMs: 300, maxDelayMs: 5000 }, // varsayılan
+  // retry: false,  // kapat
+  timeoutMs: 30000, // istek zaman aşımı (opsiyonel)
+});
+```
+
+### Hız limiti
+Her hesap **dakikada 100 istek** gönderebilir. Yanıtlarda `X-RateLimit-Limit`, `X-RateLimit-Remaining` ve
+`X-RateLimit-Reset` başlıkları döner. Limite takılmamak için:
+- İş durumunu 10 saniyeden sık sorgulamayın.
+- Tek tek kayıt istemek yerine liste uçlarını `paginate()` ile kullanın.
+- Daha yüksek limit gerekiyorsa developers@pixasoftware.com adresine yazın.
+
+### İzleme
+```ts
+createPixaClient({ auth, onRequestId: (id, ctx) => log(ctx.operationId, id, ctx.ok) });
 ```
 
 ---
 
 ## Geliştirme
-> **Node 18+ ZORUNLU** (hey-api global `fetch`/`Headers` kullanır). Varsayılan Node 16 ise `nvm use 20`.
+
+> Node 18+ gerekir (`nvm use 20`).
+
 ```bash
-nvm use 20
 npm install
-npm run generate     # spec → generated/ (tipli client) + src/resources.gen.ts
-npm run typecheck    # tsc --noEmit
+npm run generate     # API tanımından tipli istemciyi üretir
+npm run typecheck
 npm run build        # dist (ESM + CJS + .d.ts)
-npm test             # offline smoke + contract testleri
+npm test
 ```
 
-### Mimari
-- **Kaynak:** `spec/openapi.v1.json` — Pixa Public API OpenAPI tanımı (canlı API'de `/api/public/openapi.json`).
-- **Üretim:** `@hey-api/openapi-ts` → `generated/` (tipler + operationId adlı fonksiyonlar). HTTP: `fetch`.
-- **Gruplama:** `scripts/gen-resources.mjs` → `src/resources.gen.ts` (`pixa.<kaynak>.<operationId>()`).
-- **DX katmanı:** `src/client.ts` — `createPixaClient`, zarf soyma, retry/backoff, `paginate`, `PixaApiError`, `useSeller`.
-- **Partner katmanı:** `src/partner.ts` — elle yazılır (partner uçları henüz spec'te yok).
-
-### Spec güncelleme
-API değiştiğinde `spec/openapi.v1.json` yenilenir → `npm run generate`. Sözleşme sapmasını
-`npm run contract` (offline) ve `npm run contract:live` (salt-okunur, canlı) yakalar.
+- API tanımı: `spec/openapi.v1.json` (`/api/public/openapi.json` ile aynı). Değişince `npm run generate`.
+- Elle yazılan katmanlar: `src/client.ts` (istemci, oturum, yeniden deneme, sayfalama, hatalar) ve `src/partner.ts`
+  (partner ve satıcı işlemleri).
+- `ResourceName` listesi `scripts/gen-resource-name.mjs` ile üretilir (`src/resource-name.gen.ts`).
+- Sözleşme kontrolü: `npm run contract` (çevrimdışı), `npm run contract:live` (salt-okunur, canlı).
 
 ## Sürümleme
-Semver; API `/v1` ile uyumlu. Kırıcı API değişikliği (`/v2`) → SDK major.
+Semver kullanılır; API `/v1` ile uyumludur. Kırıcı API değişikliği SDK'da major sürüm demektir.
+Değişiklikler: [CHANGELOG.md](./CHANGELOG.md).
 
 ## Destek
-- Hata ve öneriler: [GitHub Issues](https://github.com/pixa-software/pixa-sdk/issues)
 - Geliştirici iletişimi: developers@pixasoftware.com
-- API referansı: firmanıza özel API adresinizde `/api/public/reference`
+- Hata ve öneriler: [GitHub Issues](https://github.com/pixa-software/pixa-sdk/issues)
+- API referansı: hesabınızın API adresinde `/api/public/reference`
 
 ## Lisans
 [MIT](./LICENSE) © Pixa Software

@@ -2,12 +2,24 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 
-## 0.3.0-beta.0 — partner / satıcı katmanı (yayınlanmadı)
+## 0.3.0 — lab oturumu + partner / satıcı katmanı
 
-- `pixa.useSeller(id)`: istek atmayan satıcı görünümü; her isteğe `X-Pixa-Seller` başlığı eklenir, ana istemci başlıksız kalır.
-- `pixa.partner`: `listAvailableIntegrations()`, `listSellers({ query })`, `getSeller(id)`.
-- `seller.integration(platform)`: `setup(credentials)`, `status()`, `disconnect()`, `fetchProducts()`, `job(jobId)`;
-  ana istemcide `seller_required` hatası.
+- **Oturum:** `baseUrl` verilmezse SDK Pixa'ya `POST /api/public/session`
+  atar ve dönen `dropletUrl`'i cache'ler (tek uçuş; hata cache'lenmez). Eski `/api/public/resolve` çözümlemesi ve
+  `resolveUrl` seçeneği kaldırıldı; `onResolve` artık `dropletUrl` ile çağrılır.
+- `pixa.connect()`: oturumu açar, `{ dropletUrl, account, partner }` döner. Hatalar `PixaApiError`
+  (`unauthorized`, `ip_not_allowed`, `no_droplet`; sabitler `SESSION_ERROR_CODES`).
+- `baseUrl` açıkça verilirse (geriye uyum / lokal) droplet istekleri session'sız gider; partner uçları değişmez.
+- `pixa.partner` (lab `/api/partner/v1`): `availableIntegrations()`, `sellers.list({ limit, offset, q })`, `sellers.get(ref)`,
+  `sellers.create({ sellerRef, companyTitle })`; droplet: `usage({ days })` → `GET /partner/usage`.
+- `pixa.useSeller(ref)`: istek atmayan satıcı görünümü; droplet isteklerine `X-Pixa-Seller` eklenir, ana istemci başlıksız kalır.
+- `seller.integrations`: `setup(resourceName, credentials)` (PUT), `status(resourceName)`, `disconnect(resourceName)` → lab;
+  `fetchProducts(resourceName)` (`market-task` gövdesinde `resourceName`), `job(jobId, { limit, page })` → droplet.
+  `seller.integration(resourceName)` aynı uçlara bağlı kısayol; ana istemcide `seller_required` hatası.
+- `platform` parametresi yerine `resourceName`; `ResourceName` enum'u (droplet ile birebir, yalnız string üyeler)
+  `scripts/gen-resource-name.mjs` ile `src/resource-name.gen.ts`'e üretilir ve dışa verilir.
+- Yeni hata kodları: `ip_not_allowed`, `partner_not_allowed`, `seller_ref_exists`, `unsupported_resource`, `partner_unavailable`
+  (mevcutlar: `seller_required`, `seller_not_allowed`, `seller_not_found`, `seller_ambiguous`, `seller_not_connected`, `invalid_credentials`).
 - `PixaApiError.code` düz-string `error` gövdelerini de okur (`{ error: 'seller_not_found' }`).
 - `/me` tipi: opsiyonel `partner?: { enabled, sellerCount }`.
 - Yalnız origin verilen `baseUrl`'e (ör. `http://localhost:3000`) `/api/public/v1` eklenir.
