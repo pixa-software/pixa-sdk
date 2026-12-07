@@ -34,8 +34,12 @@ export const PARTNER_ERROR_CODES = {
   ipNotAllowed: 'ip_not_allowed',
   /** 403 — hesap partner (ApiPartner) değil. */
   partnerNotAllowed: 'partner_not_allowed',
-  /** 503 — droplet lab'e ulaşamadı (partner/satıcı doğrulanamadı); yeniden deneyin. */
+  /** 503 — partner/satıcı geçici olarak doğrulanamadı; yeniden deneyin. */
   partnerUnavailable: 'partner_unavailable',
+  /** 503 — satıcı kaydedildi ama hazırlanması tamamlanamadı; aynı sellers.create isteğini tekrar gönderin. */
+  sellerSyncPending: 'seller_sync_pending',
+  /** 502 — satıcının sistemine şu an ulaşılamadı, bağlantı test edilemedi (hiçbir şey yazılmaz); yeniden deneyin. */
+  testUnavailable: 'test_unavailable',
 } as const;
 
 export type PixaPartnerErrorCode = typeof PARTNER_ERROR_CODES[keyof typeof PARTNER_ERROR_CODES];

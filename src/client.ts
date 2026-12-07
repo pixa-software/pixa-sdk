@@ -49,7 +49,7 @@ export interface PixaAuth {
 export interface PixaClientConfig {
   /**
    * Firmaya ÖZEL droplet taban URL'i (ör. https://<firma>.pixa.../api/public/v1). **Opsiyonel:** verilmezse SDK
-   * ilk istekte lab'e `POST /api/public/session` atar ve dönen `dropletUrl`'i kullanır. Verilirse (geriye uyum /
+   * ilk istekte Pixa'ya `POST /api/public/session` atar ve dönen `dropletUrl`'i kullanır. Verilirse (geriye uyum /
    * lokal) session atlanır; partner uçları yine Pixa hesap servisine gider.
    */
   baseUrl?: string;

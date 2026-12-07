@@ -162,6 +162,9 @@ page.pagination; // { total, limit, offset, hasMore, nextOffset }
 ```
 
 - Aynı `sellerRef` ikinci kez açılırsa `seller_ref_exists` (409) döner; mevcut satıcı bozulmaz.
+- Nadiren satıcı kaydedilir ama hazırlığı tamamlanamaz; bu durumda `seller_sync_pending` (503) döner. **Aynı
+  `create` isteğini tekrar gönderin**: hazırlık yeniden denenir, tamamlanınca `seller_ref_exists` (409) ile satıcının
+  hazır olduğunu öğrenirsiniz.
 - Yeni açılan satıcı hemen kullanılabilir; ek bekleme gerekmez.
 
 ### 4. Satıcı adına çalışma: `useSeller`
@@ -272,6 +275,7 @@ try {
 | `seller_not_connected` | 409 | Satıcıda bu entegrasyon bağlı değil | Önce `setup` yapın |
 | `unsupported_resource` | 400 | Bu entegrasyon partner kurulumunda yok | `availableIntegrations()` listesine bakın |
 | `invalid_credentials` | 422 | Satıcının bilgileri entegrasyonda reddedildi; hiçbir şey kaydedilmedi | Satıcıdan doğru bilgileri isteyin |
+| `seller_sync_pending` | 503 | Satıcı kaydedildi ama hazırlanması tamamlanamadı | Aynı `sellers.create` isteğini tekrar gönderin |
 | `test_unavailable` | 502 | Satıcının sistemine şu an ulaşılamadı; hiçbir şey kaydedilmedi | Biraz sonra tekrar deneyin |
 | `partner_unavailable` | 503 | Geçici sorun | Biraz sonra tekrar deneyin |
 | `rate_limited` | 429 | Hız limiti aşıldı | `e.retryAfter` saniye bekleyin (SDK önce kendisi dener) |

@@ -5,13 +5,14 @@ Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 ## 0.3.0 — lab oturumu + partner / satıcı katmanı
 
 - **Oturum:** `baseUrl` verilmezse SDK Pixa'ya `POST /api/public/session`
-  atar ve dönen `dropletUrl`'i cache'ler (tek uçuş; hata cache'lenmez). Eski `/api/public/resolve` çözümlemesi ve
-  `resolveUrl` seçeneği kaldırıldı; `onResolve` artık `dropletUrl` ile çağrılır.
+  atar ve dönen `dropletUrl`'i cache'ler (tek uçuş; hata cache'lenmez). **Kırıcı:** eski `/api/public/resolve` çözümlemesi ve
+  `resolveUrl` seçeneği kaldırıldı (0.2'de `resolveUrl` verenler bu seçeneği silmeli); `onResolve` artık `dropletUrl` ile çağrılır.
 - `pixa.connect()`: oturumu açar, `{ dropletUrl, account, partner }` döner. Hatalar `PixaApiError`
   (`unauthorized`, `ip_not_allowed`, `no_droplet`; sabitler `SESSION_ERROR_CODES`).
 - `baseUrl` açıkça verilirse (geriye uyum / lokal) droplet istekleri session'sız gider; partner uçları değişmez.
 - `pixa.partner` (lab `/api/partner/v1`): `availableIntegrations()`, `sellers.list({ limit, offset, q })`, `sellers.get(ref)`,
   `sellers.create({ sellerRef, companyTitle })`; droplet: `usage({ days })` → `GET /partner/usage`.
+- `sellers.create` hazırlığı tamamlanamazsa `seller_sync_pending` (503) döner; aynı istek tekrar gönderilince hazırlık yeniden denenir.
 - `pixa.useSeller(ref)`: istek atmayan satıcı görünümü; droplet isteklerine `X-Pixa-Seller` eklenir, ana istemci başlıksız kalır.
 - `seller.integrations`: `setup(resourceName, credentials)` (PUT), `status(resourceName)`, `disconnect(resourceName)` → lab;
   `fetchProducts(resourceName)` (`market-task` gövdesinde `resourceName`), `job(jobId, { limit, page })` → droplet.
