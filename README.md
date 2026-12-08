@@ -64,7 +64,8 @@ Node 18+ ya da modern bir tarayıcı gerekir. ESM, CommonJS ve TypeScript tipler
 token ile yapılır. Token'ı koda gömmeyin, ortam değişkeninden okuyun.
 
 **İzinli IP'ler (isteğe bağlı):** Panelde **Geliştiriciler** ekranındaki **İzin verilen IP'ler** listesine sunucu IP'lerinizi ekleyebilirsiniz
-(en fazla 20). Liste boşsa IP kısıtı uygulanmaz; doluysa istekler yalnız listedeki IP'lerden kabul edilir.
+(en fazla 20). Liste boşsa IP kısıtı uygulanmaz; doluysa API istekleri yalnız listedeki IP'lerden kabul edilir.
+Değişiklik en geç 5 dakika içinde geçerli olur. Liste Pixa API (ve bu SDK) isteklerine uygulanır.
 
 ---
 
