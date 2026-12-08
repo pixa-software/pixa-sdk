@@ -12,7 +12,7 @@ Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 - `baseUrl` açıkça verilirse (geriye uyum / lokal) droplet istekleri session'sız gider; partner uçları değişmez.
 - `pixa.partner` (lab `/api/partner/v1`): `availableIntegrations()`, `sellers.list({ limit, offset, q })`, `sellers.get(ref)`,
   `sellers.create({ sellerRef, companyTitle })`; droplet: `usage({ days })` → `GET /partner/usage`.
-- `sellers.create` hazırlığı tamamlanamazsa `seller_sync_pending` (503) döner; aynı istek tekrar gönderilince hazırlık yeniden denenir.
+- `sellers.create` ya da `setup` hazırlığı tamamlanamazsa `seller_sync_pending` (503) döner; aynı istek tekrar gönderilince hazırlık yeniden denenir.
 - `pixa.useSeller(ref)`: istek atmayan satıcı görünümü; droplet isteklerine `X-Pixa-Seller` eklenir, ana istemci başlıksız kalır.
 - `seller.integrations`: `setup(resourceName, credentials)` (PUT), `status(resourceName)`, `disconnect(resourceName)` → lab;
   `fetchProducts(resourceName)` (`market-task` gövdesinde `resourceName`), `job(jobId, { limit, page })` → droplet.

@@ -165,7 +165,8 @@ page.pagination; // { total, limit, offset, hasMore, nextOffset }
 - Nadiren satıcı kaydedilir ama hazırlığı tamamlanamaz; bu durumda `seller_sync_pending` (503) döner. **Aynı
   `create` isteğini tekrar gönderin**: hazırlık yeniden denenir, tamamlanınca `seller_ref_exists` (409) ile satıcının
   hazır olduğunu öğrenirsiniz.
-- Yeni açılan satıcı hemen kullanılabilir; ek bekleme gerekmez.
+- Yeni açılan satıcı listede hemen görünür. Satıcı adına ilk çağrılar (`useSeller`) birkaç saniye `seller_not_found`
+  (404) alabilir; birkaç saniye bekleyip aynı isteği tekrar gönderin.
 
 ### 4. Satıcı adına çalışma: `useSeller`
 
@@ -192,6 +193,8 @@ await seller.integrations.disconnect(ResourceName.Ticimax);
 - `setup` bilgileri **kaydetmeden önce** satıcının sitesinde dener. Bilgiler yanlışsa `invalid_credentials` (422)
   döner ve **hiçbir şey kaydedilmez**; satıcının varsa önceki çalışan bağlantısı olduğu gibi kalır.
 - Aynı satıcıya `setup` tekrar çağrılırsa bilgiler güncellenir.
+- Nadiren bilgiler kaydedilir ama satıcıya aktarılamaz; bu durumda `seller_sync_pending` (503) döner. **Aynı `setup`
+  isteğini tekrar gönderin**; `connected` dönene kadar entegrasyonu bağlı saymayın.
 - Tek entegrasyonla çalışıyorsanız kısayol kullanabilirsiniz:
 
   ```ts
@@ -267,15 +270,15 @@ try {
 | `unauthorized` | 401 | E-posta ya da API token yanlış | Panelden token'ı kontrol edin |
 | `ip_not_allowed` | 403 | İstek izinli olmayan bir IP'den geldi | Sunucu IP'nizi Pixa'ya bildirin |
 | `partner_not_allowed` | 403 | Hesap partner olarak tanımlı değil | Pixa ile iletişime geçin |
-| `seller_not_allowed` | 403 | Hesap satıcı adına işlem yapamaz | Partner hesabınızla çağırın |
+| `seller_not_allowed` | 403 | Hesap partner değil ya da bu uç satıcı adına çağrılamaz | Partner hesabınızla, satıcı seçmeden çağırın |
 | `seller_required` | — | `integration()` satıcı seçilmeden çağrıldı (istek atılmaz) | `pixa.useSeller(ref)` kullanın |
 | `seller_not_found` | 404 | Bu `sellerRef` / `accountId` partnerinizde yok | Kodu kontrol edin ya da satıcıyı açın |
 | `seller_ref_exists` | 409 | Bu `sellerRef` zaten kayıtlı | Mevcut satıcıyı kullanın |
-| `seller_ambiguous` | 409 | Aynı `sellerRef` birden çok satıcıda | Satıcıyı `accountId` ile seçin |
+| `seller_ambiguous` | 409 | Değer birden çok satıcıya uyuyor (aynı `sellerRef` ya da bir satıcının `sellerRef`'i başkasının `accountId`'si) | Satıcıyı tekil `sellerRef` ya da `accountId` ile seçin |
 | `seller_not_connected` | 409 | Satıcıda bu entegrasyon bağlı değil | Önce `setup` yapın |
 | `unsupported_resource` | 400 | Bu entegrasyon partner kurulumunda yok | `availableIntegrations()` listesine bakın |
 | `invalid_credentials` | 422 | Satıcının bilgileri entegrasyonda reddedildi; hiçbir şey kaydedilmedi | Satıcıdan doğru bilgileri isteyin |
-| `seller_sync_pending` | 503 | Satıcı kaydedildi ama hazırlanması tamamlanamadı | Aynı `sellers.create` isteğini tekrar gönderin |
+| `seller_sync_pending` | 503 | Satıcı ya da kurulum kaydedildi ama hazırlığı tamamlanamadı | Aynı `sellers.create` / `setup` isteğini tekrar gönderin |
 | `test_unavailable` | 502 | Satıcının sistemine şu an ulaşılamadı; hiçbir şey kaydedilmedi | Biraz sonra tekrar deneyin |
 | `partner_unavailable` | 503 | Geçici sorun | Biraz sonra tekrar deneyin |
 | `rate_limited` | 429 | Hız limiti aşıldı | `e.retryAfter` saniye bekleyin (SDK önce kendisi dener) |
@@ -384,7 +387,9 @@ npm test
 - Sözleşme kontrolü: `npm run contract` (çevrimdışı), `npm run contract:live` (salt-okunur, canlı).
 
 ## Sürümleme
-Semver kullanılır; API `/v1` ile uyumludur. Kırıcı API değişikliği SDK'da major sürüm demektir.
+Semver kullanılır; API `/v1` ile uyumludur. 1.0'a kadar (0.x) minor sürüm kırıcı değişiklik içerebilir; bu değişiklikler
+CHANGELOG'da **Kırıcı** diye işaretlenir. 0.3.0'da `resolveUrl` seçeneği kaldırıldı: 0.2'de bu seçeneği verenler silmeli,
+SDK adresi artık oturumdan (`connect()`) alır.
 Değişiklikler: [CHANGELOG.md](./CHANGELOG.md).
 
 ## Destek

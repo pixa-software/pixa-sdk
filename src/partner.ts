@@ -16,11 +16,14 @@ export const SELLER_HEADER = 'X-Pixa-Seller';
 export const PARTNER_ERROR_CODES = {
   /** Satıcı bağlamı gerekli (useSeller ile görünüm alınmadı / başlık yok). */
   sellerRequired: 'seller_required',
-  /** 403 — bu satıcı partnere bağlı değil. */
+  /**
+   * 403 — hesap partner değil ya da uç satıcı adına çağrılamaz (ör. `/usage`). Partnere bağlı olmayan satıcı için
+   * sunucu bu kodu değil 404 `seller_not_found` döner.
+   */
   sellerNotAllowed: 'seller_not_allowed',
   /** 404 — satıcı bulunamadı. */
   sellerNotFound: 'seller_not_found',
-  /** 409 — sellerRef birden çok satıcıda tanımlı; satıcıyı accountId ile seçin. */
+  /** 409 — değer birden çok satıcıya uyuyor (çift sellerRef ya da başka satıcının accountId'si); tekil değerle seçin. */
   sellerAmbiguous: 'seller_ambiguous',
   /** 409 — satıcının bu entegrasyonu bağlı değil. */
   sellerNotConnected: 'seller_not_connected',
@@ -113,7 +116,7 @@ export interface PartnerJobResult {
 export interface ListSellersOptions {
   limit?: number;
   offset?: number;
-  /** Serbest arama (sellerRef / firma adı). */
+  /** sellerRef ön eki: bu değerle başlayan sellerRef'ler döner (firma adında arama yapmaz). */
   q?: string;
 }
 
