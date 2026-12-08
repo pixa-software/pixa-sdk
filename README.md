@@ -36,7 +36,7 @@ entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları siz
  ─────────────                         ────
  1. ilk istek            ───────────▶  Kimliğinizi ve IP'nizi doğrular (SDK API adresini kendisi bulur)
  2. sellers.create()     ───────────▶  Satıcı için Pixa hesabı açar (depo ve raf hazır)
- 3. integrations.setup() ───────────▶  Bilgileri satıcının sitesinde dener, doğruysa bağlar (anahtar şifreli saklanır)
+ 3. integrations.setup() ───────────▶  Bilgileri satıcının sitesinde dener, doğruysa bağlar
  4. fetchProducts()      ───────────▶  Ürünleri arka planda çeker, size bir iş numarası (jobId) döner
  5. job(jobId)           ◀───────────  İş bitince ürünleri sayfa sayfa verir
 ```
@@ -143,7 +143,7 @@ const available = await pixa.partner.availableIntegrations();
 | Entegrasyon | Alan | Zorunlu | Açıklama |
 |---|---|---|---|
 | `ResourceName.Ticimax` | `site` | ✅ | Mağaza adresi, ör. `www.ornekmoda.com` |
-| | `ApiKey` | ✅ | Ticimax web servis üye kodu. **Gizli**: şifreli saklanır, hiçbir yanıtta geri dönmez. |
+| | `ApiKey` | ✅ | Ticimax web servis üye kodu. **Gizli**: hiçbir yanıtta geri dönmez. |
 | | `ssl` | — | `'1'` ise mağazaya `https` ile bağlanılır. |
 
 Yeni entegrasyonlar eklendikçe bu listede görünür; kodunuzu `availableIntegrations()` üzerinden kurarsanız değişiklik
@@ -165,10 +165,10 @@ page.data;       // satıcılar; her birinde bağlı entegrasyonlar (integration
 page.pagination; // { total, limit, offset, hasMore, nextOffset }
 ```
 
-- Aynı `sellerRef` ikinci kez açılırsa `seller_ref_exists` (409) döner; mevcut satıcı bozulmaz.
+- `create` tekrar edilebilir: aynı `sellerRef` ikinci kez gönderilirse yeni satıcı açılmaz, mevcut satıcı döner
+  (yeni açılışta HTTP 201, var olanda 200). Mevcut satıcı bozulmaz.
 - Nadiren satıcı kaydedilir ama hazırlığı tamamlanamaz; bu durumda `seller_sync_pending` (503) döner. **Aynı
-  `create` isteğini tekrar gönderin**: hazırlık yeniden denenir, tamamlanınca `seller_ref_exists` (409) ile satıcının
-  hazır olduğunu öğrenirsiniz.
+  `create` isteğini tekrar gönderin**: hazırlık yeniden denenir, tamamlanınca satıcı bilgisi döner.
 - Yeni açılan satıcı listede hemen görünür. Satıcı adına ilk çağrılar (`useSeller`) birkaç saniye `seller_not_found`
   (404) alabilir; birkaç saniye bekleyip aynı isteği tekrar gönderin.
 
@@ -198,7 +198,8 @@ await seller.integrations.disconnect(ResourceName.Ticimax);
   döner ve **hiçbir şey kaydedilmez**; satıcının varsa önceki çalışan bağlantısı olduğu gibi kalır.
 - Aynı satıcıya `setup` tekrar çağrılırsa bilgiler güncellenir.
 - Nadiren bilgiler kaydedilir ama satıcıya aktarılamaz; bu durumda `seller_sync_pending` (503) döner. **Aynı `setup`
-  isteğini tekrar gönderin**; `connected` dönene kadar entegrasyonu bağlı saymayın.
+  isteğini tekrar gönderin**; `connected` dönene kadar entegrasyonu bağlı saymayın. `disconnect` için de aynısı geçerli:
+  `seller_sync_pending` (503) gelirse aynı isteği tekrar gönderin, `not_connected` dönene kadar kapatılmış saymayın.
 - Tek entegrasyonla çalışıyorsanız kısayol kullanabilirsiniz:
 
   ```ts
@@ -277,7 +278,7 @@ try {
 | `seller_not_allowed` | 403 | Hesap partner değil ya da bu uç satıcı adına çağrılamaz | Partner hesabınızla, satıcı seçmeden çağırın |
 | `seller_required` | — | `integration()` satıcı seçilmeden çağrıldı (istek atılmaz) | `pixa.useSeller(ref)` kullanın |
 | `seller_not_found` | 404 | Bu `sellerRef` / `accountId` partnerinizde yok | Kodu kontrol edin ya da satıcıyı açın |
-| `seller_ref_exists` | 409 | Bu `sellerRef` zaten kayıtlı | Mevcut satıcıyı kullanın |
+| `seller_ref_exists` | 409 | (Artık dönmüyor: `create` var olan satıcıyı döner; eski sürümlerle uyum için sabit duruyor) | — |
 | `seller_ambiguous` | 409 | Değer birden çok satıcıya uyuyor (aynı `sellerRef` ya da bir satıcının `sellerRef`'i başkasının `accountId`'si) | Satıcıyı tekil `sellerRef` ya da `accountId` ile seçin |
 | `seller_not_connected` | 409 | Satıcıda bu entegrasyon bağlı değil | Önce `setup` yapın |
 | `unsupported_resource` | 400 | Bu entegrasyon partner kurulumunda yok | `availableIntegrations()` listesine bakın |
@@ -297,8 +298,8 @@ Her hatada `e.requestId` bulunur; destek talebinde bu değeri paylaşmanız soru
 - **IP izni:** Panelde **Geliştiriciler** ekranındaki izinli IP listesine sunucu IP'lerinizi ekleyin (en fazla 20).
   Liste doluysa istekler yalnız bu IP'lerden kabul edilir; liste boşsa IP kısıtı yoktur. Partner hesabında listeyi
   doldurmanızı öneririz; liste satıcı hesaplarınıza da uygulanır.
-- **Satıcı bilgileri şifreli:** Entegrasyon anahtarları (ör. Ticimax `ApiKey`) Pixa'da şifreli saklanır, hiçbir yanıtta
-  ve logda görünmez. Bu bilgileri sizin tarafınızda saklamanız gerekmez.
+- **Satıcı bilgileri:** Entegrasyon anahtarları (ör. Ticimax `ApiKey`) Pixa'da diğer entegrasyonlarla aynı biçimde
+  saklanır ve hiçbir yanıtta geri dönmez. Bu bilgileri sizin tarafınızda saklamanız gerekmez.
 - **Token:** API token'ınızı yalnız sunucu tarafında kullanın; tarayıcıya ya da istemci uygulamasına koymayın.
 - **Veri ayrımı:** Her satıcının verisi ayrıdır; bir satıcı görünümünden yalnız o satıcının verisine erişilir.
 

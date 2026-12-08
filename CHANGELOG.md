@@ -21,6 +21,8 @@ Bu proje [Semantic Versioning](https://semver.org/) kullanır.
   `scripts/gen-resource-name.mjs` ile `src/resource-name.gen.ts`'e üretilir ve dışa verilir.
 - Yeni hata kodları: `ip_not_allowed`, `partner_not_allowed`, `seller_ref_exists`, `unsupported_resource`, `partner_unavailable`
   (mevcutlar: `seller_required`, `seller_not_allowed`, `seller_not_found`, `seller_ambiguous`, `seller_not_connected`, `invalid_credentials`).
+- `sellers.create` tekrar edilebilir: aynı `sellerRef` mevcut satıcıyı döner (409 `seller_ref_exists` artık dönmez; sabit uyum için duruyor). `disconnect` aktarılamazsa 503 `seller_sync_pending`.
+- Kurulum bilgisi şifrelemesi yok; anahtarlar diğer entegrasyonlarla aynı biçimde saklanır, yanıtlarda dönmez.
 - `PixaApiError.code` düz-string `error` gövdelerini de okur (`{ error: 'seller_not_found' }`).
 - Yalnız origin verilen `baseUrl`'e (ör. `http://localhost:3000`) `/api/public/v1` eklenir.
 

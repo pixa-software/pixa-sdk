@@ -170,7 +170,7 @@ export interface PixaPartnerSellers {
   list(options?: ListSellersOptions): Promise<PartnerResult<PartnerSeller[]>>;
   /** GET /api/partner/v1/sellers/{sellerRef} */
   get(sellerRef: string): Promise<PartnerResult<PartnerSeller>>;
-  /** POST /api/partner/v1/sellers — 409 seller_ref_exists. */
+  /** POST /api/partner/v1/sellers — tekrar edilebilir: aynı sellerRef mevcut satıcıyı döner (201 yeni, 200 var olan). */
   create(input: CreateSellerInput): Promise<PartnerResult<PartnerSeller>>;
 }
 
