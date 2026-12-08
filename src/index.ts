@@ -21,7 +21,6 @@ export type {
   PixaAuth,
   PixaResult,
   PixaSellerClient,
-  PixaUserContext,
 } from './client';
 export { SELLER_HEADER, PARTNER_ERROR_CODES } from './partner';
 export type {

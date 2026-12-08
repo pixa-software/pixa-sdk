@@ -1,5 +1,5 @@
 import { createClient, createConfig } from '@hey-api/client-fetch';
-import type { Pagination, UserContext } from '../generated';
+import type { Pagination } from '../generated';
 import { RESOURCES, IDEMPOTENT_OPS } from './resources.gen';
 import { PixaApiError } from './errors';
 import {
@@ -110,25 +110,13 @@ export const SESSION_ERROR_CODES = {
   noDroplet: 'no_droplet',
 } as const;
 
-/** `/me` yanıtı — partner hesaplarında opsiyonel `partner` özeti taşır. */
-export type PixaUserContext = UserContext & { partner?: PartnerInfo };
-
-// system.getCurrentUser dönüş tipi partner alanıyla zenginleştirilir; diğer kaynaklar üretildiği gibi.
-type PixaResources = Omit<PixaResourcesGen, 'system'> & {
-  system: Omit<PixaResourcesGen['system'], 'getCurrentUser'> & {
-    getCurrentUser: (
-      options?: Parameters<PixaResourcesGen['system']['getCurrentUser']>[0],
-    ) => Promise<PixaResult<PixaUserContext>>;
-  };
-};
-
 /** Liste uçlarını otomatik sayfalayan asenkron üreteç — `pagination.hasMore/nextOffset` izlenir. */
 export type PixaPaginate = <T>(
   method: (options?: any) => Promise<PixaResult<T[]>>,
   options?: any,
 ) => AsyncGenerator<T, void, unknown>;
 
-export type PixaClient = PixaResources & {
+export type PixaClient = PixaResourcesGen & {
   readonly client: ReturnType<typeof createClient>;
   /** `for await (const row of pixa.paginate(pixa.orders.listOrders, { query: { limit: 100 } }))` */
   readonly paginate: PixaPaginate;

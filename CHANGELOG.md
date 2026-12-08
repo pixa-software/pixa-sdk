@@ -22,7 +22,6 @@ Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 - Yeni hata kodları: `ip_not_allowed`, `partner_not_allowed`, `seller_ref_exists`, `unsupported_resource`, `partner_unavailable`
   (mevcutlar: `seller_required`, `seller_not_allowed`, `seller_not_found`, `seller_ambiguous`, `seller_not_connected`, `invalid_credentials`).
 - `PixaApiError.code` düz-string `error` gövdelerini de okur (`{ error: 'seller_not_found' }`).
-- `/me` tipi: opsiyonel `partner?: { enabled, sellerCount }`.
 - Yalnız origin verilen `baseUrl`'e (ör. `http://localhost:3000`) `/api/public/v1` eklenir.
 
 ## 0.2.0 — ilk public sürüm

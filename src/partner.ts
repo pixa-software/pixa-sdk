@@ -80,7 +80,7 @@ export interface PartnerIntegrationStatus {
   [extra: string]: unknown;
 }
 
-/** Session / `/me` yanıtındaki partner özeti (yalnız partner hesaplarında dolu). */
+/** Session yanıtındaki partner özeti (yalnız partner hesaplarında dolu). */
 export interface PartnerInfo {
   enabled: boolean;
   sellerCount: number;
