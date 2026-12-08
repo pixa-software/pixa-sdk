@@ -27,12 +27,12 @@ test('auth zorunlu, baseUrl OPSİYONEL (lab session ile)', () => {
   assert.doesNotThrow(() => createPixaClient({ auth: CFG.auth }));           // baseUrl yoksa session ile çözülecek
 });
 
-test('baseUrl yoksa lab session\'dan çözülür (bir kez)', async () => {
+test('baseUrl yoksa lab resolve\'dan çözülür (bir kez)', async () => {
   let resolveCount = 0, resolveAuth = null, apiUrl = null;
   mockFetch(async (req) => {
-    if (String(req.url) == 'https://dir.test/api/public/session') {
+    if (String(req.url) == 'https://dir.test/api/public/resolve') {
       resolveCount++; resolveAuth = hdr(req, 'authorization');
-      return jsonResponse({ success: true, data: { dropletUrl: 'https://acme.api.test/api/public/v1', account: {}, partner: null } });
+      return jsonResponse({ success: true, data: { baseUrl: 'https://acme.api.test/api/public/v1', tenantId: 'u', dropletId: 1 } });
     }
     apiUrl = req.url;
     if (String(req.url).includes('/orders')) { return jsonResponse({ success: true, request_id: 'r', data: [{ id: 1 }] }); }

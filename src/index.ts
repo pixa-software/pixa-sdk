@@ -15,7 +15,6 @@ export const SUPPORTED_API_VERSION = 'v1' as const;
 
 export { createPixaClient, SESSION_ERROR_CODES } from './client';
 export type {
-  PixaSession,
   PixaClient,
   PixaClientConfig,
   PixaAuth,

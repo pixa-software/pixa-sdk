@@ -4,12 +4,12 @@ Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 
 ## 0.3.0 — lab oturumu + partner / satıcı katmanı
 
-- **Oturum:** `baseUrl` verilmezse SDK Pixa'ya `POST /api/public/session`
-  atar ve dönen `dropletUrl`'i cache'ler (tek uçuş; hata cache'lenmez). **Kırıcı:** eski `/api/public/resolve` çözümlemesi ve
-  `resolveUrl` seçeneği kaldırıldı (0.2'de `resolveUrl` verenler bu seçeneği silmeli); `onResolve` artık `dropletUrl` ile çağrılır.
-- `pixa.connect()`: oturumu açar, `{ dropletUrl, account, partner }` döner. Hatalar `PixaApiError`
+- **Adres çözümleme:** `baseUrl` verilmezse SDK ilk istekte Pixa'ya `GET /api/public/resolve` atar ve dönen `baseUrl`'i
+  cache'ler (tek uçuş; hata cache'lenmez). Pixa bu adımda e-posta ile API token'ı doğrular ve hesapta izinli IP listesi varsa
+  istek IP'sini denetler. **Kırıcı:** `resolveUrl` seçeneği kaldırıldı (0.2'de `resolveUrl` verenler bu seçeneği silmeli).
+- Oturum dışarı açılmaz: SDK ilk istekte oturumu kendisi açar. Oturum açılamazsa o istek `PixaApiError` ile düşer
   (`unauthorized`, `ip_not_allowed`, `no_droplet`; sabitler `SESSION_ERROR_CODES`).
-- `baseUrl` açıkça verilirse (geriye uyum / lokal) droplet istekleri session'sız gider; partner uçları değişmez.
+- `baseUrl` açıkça verilirse (geriye uyum / lokal) droplet istekleri çözümlemesiz gider; partner uçları değişmez.
 - `pixa.partner` (lab `/api/partner/v1`): `availableIntegrations()`, `sellers.list({ limit, offset, q })`, `sellers.get(ref)`,
   `sellers.create({ sellerRef, companyTitle })`; droplet: `usage({ days })` → `GET /partner/usage`.
 - `sellers.create` ya da `setup` hazırlığı tamamlanamazsa `seller_sync_pending` (503) döner; aynı istek tekrar gönderilince hazırlık yeniden denenir.

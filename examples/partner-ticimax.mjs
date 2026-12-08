@@ -28,11 +28,9 @@ let step = (n, title) => console.log(`\n[${n}] ${title}`);
 let pixa = createPixaClient({ auth: { email, apiToken }, timeoutMs: 30000 });
 
 try {
-  step(1, 'Oturum (connect)');
-  let session = await pixa.connect();
-  let partner = session.partner;
-  console.log(`  firma=${session.account ? session.account.companyTitle : '-'} partner=${partner ? partner.enabled : 'yok'}`
-    + (partner ? ` satıcı sayısı=${partner.sellerCount}` : ''));
+  step(1, 'Hesap (getCurrentUser)');
+  let me = await pixa.system.getCurrentUser();
+  console.log(`  firma=${(me.data && me.data.companyTitle) || '-'}`);
 
   step(2, 'Kurulabilir entegrasyonlar');
   let available = await pixa.partner.availableIntegrations();

@@ -18,11 +18,8 @@ const AUTH = { email: 'a@b.com', apiToken: 'TKN' };
 const BASIC = 'Basic ' + Buffer.from('a@b.com:TKN').toString('base64');
 const CFG = { baseUrl: BASE, auth: AUTH };
 
-const SESSION_DATA = {
-  dropletUrl: DROPLET,
-  account: { uuid: 'u-1', email: 'a@b.com', companyTitle: 'Partner AŞ' },
-  partner: { enabled: true, sellerCount: 2 },
-};
+const SESSION_DATA = { baseUrl: DROPLET, tenantId: 'u-1', dropletId: 7 };
+const RESOLVE = '/api/public/resolve';
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -45,7 +42,7 @@ function recordFetch(responder) {
       body: text ? JSON.parse(text) : undefined,
     };
     calls.push(call);
-    if (call.path == '/api/public/session') {
+    if (call.path == RESOLVE) {
       return jsonResponse({ success: true, request_id: 's', data: SESSION_DATA });
     }
     return responder ? responder(call) : jsonResponse({ success: true, request_id: 'r', data: {} });
@@ -61,40 +58,41 @@ test('baseUrl yoksa: lab session (POST, Basic) bir kez açılır, dropletUrl cac
 
   await pixa.system.getCurrentUser();
   await pixa.orders.listOrders({ query: { limit: 1 } });
-  const session = await pixa.connect();
 
-  const sessionCalls = calls.filter((c) => c.path == '/api/public/session');
+  const sessionCalls = calls.filter((c) => c.path == RESOLVE);
   assert.equal(sessionCalls.length, 1, 'session yalnız bir kez');
-  assert.equal(sessionCalls[0].method, 'POST');
+  assert.equal(sessionCalls[0].method, 'GET');
   assert.equal(sessionCalls[0].origin, LAB);
   assert.equal(sessionCalls[0].auth, BASIC);
   assert.equal(resolved, DROPLET);
 
-  const dropletCalls = calls.filter((c) => c.path != '/api/public/session');
+  const dropletCalls = calls.filter((c) => c.path != RESOLVE);
   assert.deepEqual(dropletCalls.map((c) => c.origin + c.path), [
     'https://d1.pixa.test/api/public/v1/me',
     'https://d1.pixa.test/api/public/v1/orders',
   ]);
-  assert.deepEqual(session, SESSION_DATA);
+  assert.equal('connect' in pixa, false, 'oturum dışarı açılmaz');
+  assert.equal('connect' in pixa.useSeller('S-1'), false);
 });
 
 test('eşzamanlı ilk istekler tek session açar; labUrl config ile değişir', async () => {
   const calls = recordFetch(() => jsonResponse({ success: true, data: {} }));
   const pixa = createPixaClient({ auth: AUTH, labUrl: 'http://localhost:9000/' });
-  await Promise.all([pixa.system.getCurrentUser(), pixa.system.getCurrentUser(), pixa.connect()]);
-  const sessionCalls = calls.filter((c) => c.path == '/api/public/session');
+  await Promise.all([pixa.system.getCurrentUser(), pixa.system.getCurrentUser(), pixa.orders.listOrders()]);
+  const sessionCalls = calls.filter((c) => c.path == RESOLVE);
   assert.equal(sessionCalls.length, 1);
   assert.equal(sessionCalls[0].origin, 'http://localhost:9000');
 });
 
-test('baseUrl verilirse droplet istekleri session\'sız; connect() yine lab\'e gider', async () => {
+test('baseUrl verilirse droplet istekleri session\'sız', async () => {
   const calls = recordFetch(() => jsonResponse({ success: true, data: { userId: 1 } }));
   const pixa = createPixaClient(CFG);
   await pixa.system.getCurrentUser();
-  assert.deepEqual(calls.map((c) => c.origin + c.path), ['https://firma.test/api/public/v1/me']);
-  const s = await pixa.connect();
-  assert.equal(s.partner.sellerCount, 2);
-  assert.equal(calls[1].origin + calls[1].path, LAB + '/api/public/session');
+  await pixa.system.getCurrentUser();
+  assert.deepEqual(calls.map((c) => c.origin + c.path), [
+    'https://firma.test/api/public/v1/me',
+    'https://firma.test/api/public/v1/me',
+  ]);
 });
 
 test('session hataları PixaApiError; hata cache\'lenmez', async () => {
@@ -121,7 +119,7 @@ test('session hataları PixaApiError; hata cache\'lenmez', async () => {
       assert.equal(e.requestId, 'req_s');
       return true;
     });
-    await assert.rejects(() => pixa.connect(), (e) => e.code == code);
+    await assert.rejects(() => pixa.system.getCurrentUser(), (e) => e.code == code);
     assert.equal(sessionCount, 2, 'başarısız session cache\'lenmemeli');
   }
   assert.deepEqual(Object.values(SESSION_ERROR_CODES).sort(), ['ip_not_allowed', 'no_droplet', 'unauthorized']);
@@ -129,7 +127,7 @@ test('session hataları PixaApiError; hata cache\'lenmez', async () => {
 
 test('session 200 ama dropletUrl yoksa no_droplet', async () => {
   globalThis.fetch = async () => jsonResponse({ success: true, data: { account: {} } });
-  await assert.rejects(() => createPixaClient({ auth: AUTH }).connect(), (e) => e.code == 'no_droplet');
+  await assert.rejects(() => createPixaClient({ auth: AUTH }).system.getCurrentUser(), (e) => e.code == 'no_droplet');
 });
 
 test('useSeller istek atmaz; görünüm başlık ekler, ana istemci eklemez', async () => {
@@ -236,7 +234,7 @@ test('seller.integrations — setup/status/disconnect lab\'e; fetchProducts/job 
   const j = await integ.job('job-1', { limit: 5, page: 2 });
   assert.equal(j.data.jobs[0].status, 'running');
 
-  const api = calls.filter((c) => c.path != '/api/public/session');
+  const api = calls.filter((c) => c.path != RESOLVE);
   assert.deepEqual(api.map((c) => [c.method, c.origin + c.path]), [
     ['PUT', LAB + '/api/partner/v1/sellers/S%201/integrations/Ticimax'],
     ['GET', LAB + '/api/partner/v1/sellers/S%201/integrations/Ticimax'],
@@ -250,7 +248,7 @@ test('seller.integrations — setup/status/disconnect lab\'e; fetchProducts/job 
   assert.equal(api[4].search.get('limit'), '5');
   assert.equal(api[4].search.get('page'), '2');
   assert.deepEqual(api.map((c) => c.seller), [null, null, null, 'S 1', 'S 1'], 'başlık yalnız droplet isteklerinde');
-  assert.equal(calls.filter((c) => c.path == '/api/public/session').length, 1, 'droplet için tek session');
+  assert.equal(calls.filter((c) => c.path == RESOLVE).length, 1, 'droplet için tek session');
 });
 
 test('seller.integration(resourceName) kısayolu aynı uçlara gider', async () => {
@@ -277,7 +275,7 @@ test('partner.usage → droplet GET /partner/usage?days, satıcı başlığı yo
   const u = await pixa.useSeller('S-1').partner.usage({ days: 7 });
   assert.equal(u.data.total.totalRequests, 3);
   await pixa.partner.usage();
-  const api = calls.filter((c) => c.path != '/api/public/session');
+  const api = calls.filter((c) => c.path != RESOLVE);
   assert.deepEqual(api.map((c) => c.origin + c.path), [DROPLET + '/partner/usage', DROPLET + '/partner/usage']);
   assert.equal(api[0].search.get('days'), '7');
   assert.equal(api[1].search.get('days'), null);

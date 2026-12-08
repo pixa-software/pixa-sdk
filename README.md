@@ -34,7 +34,7 @@ entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları siz
 ```
  Partner (siz)                         Pixa
  ─────────────                         ────
- 1. connect()            ───────────▶  Kimliğinizi ve IP'nizi doğrular, hesabınıza ait API adresini verir
+ 1. ilk istek            ───────────▶  Kimliğinizi ve IP'nizi doğrular (SDK API adresini kendisi bulur)
  2. sellers.create()     ───────────▶  Satıcı için Pixa hesabı açar (depo ve raf hazır)
  3. integrations.setup() ───────────▶  Bilgileri satıcının sitesinde dener, doğruysa bağlar (anahtar şifreli saklanır)
  4. fetchProducts()      ───────────▶  Ürünleri arka planda çeker, size bir iş numarası (jobId) döner
@@ -63,6 +63,9 @@ Node 18+ ya da modern bir tarayıcı gerekir. ESM, CommonJS ve TypeScript tipler
 **Kimlik bilgileri:** Pixa panelinde **Hesabım > API Token** ekranından token alırsınız. Kimlik doğrulama e-posta + API
 token ile yapılır. Token'ı koda gömmeyin, ortam değişkeninden okuyun.
 
+**İzinli IP'ler (isteğe bağlı):** Panelde **Geliştiriciler** ekranındaki **İzin verilen IP'ler** listesine sunucu IP'lerinizi ekleyebilirsiniz
+(en fazla 20). Liste boşsa IP kısıtı uygulanmaz; doluysa istekler yalnız listedeki IP'lerden kabul edilir.
+
 ---
 
 ## 5 dakikada başlangıç
@@ -76,9 +79,9 @@ const pixa = createPixaClient({
   auth: { email: process.env.PIXA_EMAIL!, apiToken: process.env.PIXA_API_TOKEN! },
 });
 
-// 1) Bağlan
-const session = await pixa.connect();
-console.log(session.partner); // { enabled: true, sellerCount: 12 }
+// 1) Hesabı doğrula
+const me = await pixa.system.getCurrentUser();
+console.log(me.data); // hesap bilgisi
 
 // 2) Satıcı aç (sizin platformunuzdaki mağaza kodu ile)
 await pixa.partner.sellers.create({ sellerRef: 'MAGAZA-42', companyTitle: 'Örnek Moda Ltd.' });
@@ -116,14 +119,14 @@ console.log(job.data.products);           // ürünler (tam veri)
 
 ```ts
 const pixa = createPixaClient({ auth: { email, apiToken } });
-const session = await pixa.connect();
-session.account; // { uuid, email, companyTitle }
-session.partner; // partner hesabında { enabled: true, sellerCount }, değilse null
+const me = await pixa.system.getCurrentUser(); // hesap bilgisi
 ```
 
-- API adresi girmezsiniz. SDK ilk istekte oturum açar, hesabınıza ait API adresini öğrenir ve bir kez saklar.
-- `connect()` çağırmak zorunlu değildir; ilk istek oturumu kendisi açar. Hesap bilgisini görmek için kullanışlıdır.
-- Partner hesabında istek yalnız **izin verilen IP adreslerinden** kabul edilir (bkz. [Güvenlik](#güvenlik)).
+- API adresi girmezsiniz. SDK ilk istekte kimliğinizi doğrular, hesabınıza ait API adresini kendisi bulur ve saklar.
+- Kimlik bilgileri yanlışsa ilk istek `unauthorized`, IP izinli değilse `ip_not_allowed` hatasıyla düşer.
+- Hesabınızda izinli IP listesi varsa istekler yalnız bu IP'lerden kabul edilir (bkz. [Güvenlik](#güvenlik)).
+- Adres bir kez bulunur ve istemci nesnesi yaşadıkça saklanır; sonraki istekler doğrudan API adresine gider.
+  Kimlik ve IP kontrolü her istekte ayrıca yapılır.
 
 ### 2. Kurulabilir entegrasyonlar
 
@@ -268,7 +271,7 @@ try {
 | `e.code` | HTTP | Ne oldu? | Ne yapmalı? |
 |---|---|---|---|
 | `unauthorized` | 401 | E-posta ya da API token yanlış | Panelden token'ı kontrol edin |
-| `ip_not_allowed` | 403 | İstek izinli olmayan bir IP'den geldi | Sunucu IP'nizi Pixa'ya bildirin |
+| `ip_not_allowed` | 403 | İstek izinli IP listesinde olmayan bir IP'den geldi | IP'yi panelde **Geliştiriciler** ekranındaki listeye ekleyin |
 | `partner_not_allowed` | 403 | Hesap partner olarak tanımlı değil | Pixa ile iletişime geçin |
 | `seller_not_allowed` | 403 | Hesap partner değil ya da bu uç satıcı adına çağrılamaz | Partner hesabınızla, satıcı seçmeden çağırın |
 | `seller_required` | — | `integration()` satıcı seçilmeden çağrıldı (istek atılmaz) | `pixa.useSeller(ref)` kullanın |
@@ -290,7 +293,9 @@ Her hatada `e.requestId` bulunur; destek talebinde bu değeri paylaşmanız soru
 
 ## Güvenlik
 
-- **IP izni:** Partner hesabından gelen istekler yalnız Pixa'ya bildirdiğiniz sunucu IP'lerinden kabul edilir.
+- **IP izni:** Panelde **Geliştiriciler** ekranındaki izinli IP listesine sunucu IP'lerinizi ekleyin (en fazla 20).
+  Liste doluysa istekler yalnız bu IP'lerden kabul edilir; liste boşsa IP kısıtı yoktur. Partner hesabında listeyi
+  doldurmanızı öneririz; liste satıcı hesaplarınıza da uygulanır.
 - **Satıcı bilgileri şifreli:** Entegrasyon anahtarları (ör. Ticimax `ApiKey`) Pixa'da şifreli saklanır, hiçbir yanıtta
   ve logda görünmez. Bu bilgileri sizin tarafınızda saklamanız gerekmez.
 - **Token:** API token'ınızı yalnız sunucu tarafında kullanın; tarayıcıya ya da istemci uygulamasına koymayın.
@@ -389,7 +394,7 @@ npm test
 ## Sürümleme
 Semver kullanılır; API `/v1` ile uyumludur. 1.0'a kadar (0.x) minor sürüm kırıcı değişiklik içerebilir; bu değişiklikler
 CHANGELOG'da **Kırıcı** diye işaretlenir. 0.3.0'da `resolveUrl` seçeneği kaldırıldı: 0.2'de bu seçeneği verenler silmeli,
-SDK adresi artık oturumdan (`connect()`) alır.
+SDK adresi artık kendisi bulur.
 Değişiklikler: [CHANGELOG.md](./CHANGELOG.md).
 
 ## Destek
