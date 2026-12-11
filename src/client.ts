@@ -2,6 +2,22 @@ import { createClient, createConfig } from '@hey-api/client-fetch';
 import type { Pagination } from '../generated';
 import { RESOURCES, IDEMPOTENT_OPS } from './resources.gen';
 import { PixaApiError } from './errors';
+import {
+  SELLER_HEADER,
+  PARTNER_IDEMPOTENT_OPS,
+  createPartner,
+  sellerRequiredError,
+  bindSellerIntegration,
+  createSellerIntegrations,
+} from './partner';
+import type {
+  PartnerCall,
+  PartnerInfo,
+  PixaPartner,
+  PixaSellerIntegration,
+  PixaSellerIntegrations,
+} from './partner';
+import type { ResourceNameLike } from './resource-name.gen';
 
 export interface PixaRetryConfig {
   /** Ek deneme sayısı (ilk denemenin üstüne). Varsayılan 2. */
@@ -32,19 +48,14 @@ export interface PixaAuth {
 
 export interface PixaClientConfig {
   /**
-   * Firmaya ÖZEL taban URL (ör. https://<firma>.pixa.../api/public/v1). **Opsiyonel:** verilmezse SDK,
-   * `resolveUrl`'den e-posta ile bir kez çözer (bkz. resolveUrl). Verilirse çözümleme atlanır.
+   * Firmaya ÖZEL droplet taban URL'i (ör. https://<firma>.pixa.../api/public/v1). **Opsiyonel:** verilmezse SDK
+   * ilk istekte Pixa'ya `GET /api/public/resolve` atar ve dönen `baseUrl`'i kullanır. Verilirse (geriye uyum /
+   * lokal) session atlanır; partner uçları yine Pixa hesap servisine gider.
    */
   baseUrl?: string;
   auth: PixaAuth;
-  /**
-   * `baseUrl` verilmediğinde, firmanın taban URL'ini e-postadan çözen uç. Varsayılan:
-   * `https://lab.pixasoftware.com/api/public/resolve`. SDK buraya `Authorization: Basic` (e-posta) ile
-   * GET atar, dönen `baseUrl`'i bir kez çözüp cache'ler (e-posta URL query'sine KONMAZ).
-   */
-  resolveUrl?: string;
-  /** baseUrl çözüldüğünde çağrılır (kalıcı saklamak isteyen uygulama için; SDK saklamaz). */
-  onResolve?: (baseUrl: string) => void;
+  /** Droplet adresi session'dan çözüldüğünde çağrılır (kalıcı saklamak isteyen uygulama için; SDK saklamaz). */
+  onResolve?: (dropletUrl: string) => void;
   /** İstek zaman aşımı (ms). Varsayılan: yok (sınırsız). */
   timeoutMs?: number;
   /** Her istekte request_id'yi yüzeye çıkarır (destek/izleme). */
@@ -78,7 +89,23 @@ type Bound<R> = {
     ? (options?: Parameters<R[K]>[0]) => Promise<PixaResult<InnerOf<Awaited<ReturnType<R[K]>>>>>
     : never;
 };
-type PixaResources = { [R in keyof typeof RESOURCES]: Bound<typeof RESOURCES[R]> };
+type PixaResourcesGen = { [R in keyof typeof RESOURCES]: Bound<typeof RESOURCES[R]> };
+
+/** `GET /api/public/resolve` sonucu — yalnız SDK içinde kullanılır, dışarı verilmez. */
+export interface PixaSession {
+  /** Hesabın droplet API tabanı (…/api/public/v1). SDK bunu kendisi kullanır. */
+  dropletUrl: string;
+}
+
+/** Oturum hata kodları (`PixaApiError.code`) — ilk istekte oturum açılamazsa o istek bu kodla düşer. */
+export const SESSION_ERROR_CODES = {
+  /** 401 — e-posta / API token geçersiz. */
+  unauthorized: 'unauthorized',
+  /** 403 — partner hesabında istemci IP'si izinli değil. */
+  ipNotAllowed: 'ip_not_allowed',
+  /** 409 — hesaba bağlı droplet yok. */
+  noDroplet: 'no_droplet',
+} as const;
 
 /** Liste uçlarını otomatik sayfalayan asenkron üreteç — `pagination.hasMore/nextOffset` izlenir. */
 export type PixaPaginate = <T>(
@@ -86,10 +113,29 @@ export type PixaPaginate = <T>(
   options?: any,
 ) => AsyncGenerator<T, void, unknown>;
 
-export type PixaClient = PixaResources & {
+export type PixaClient = PixaResourcesGen & {
   readonly client: ReturnType<typeof createClient>;
   /** `for await (const row of pixa.paginate(pixa.orders.listOrders, { query: { limit: 100 } }))` */
   readonly paginate: PixaPaginate;
+  /** Partner kataloğu: kurulabilir entegrasyonlar, satıcılar, kullanım. */
+  readonly partner: PixaPartner;
+  /**
+   * Satıcı görünümü döner (İSTEK ATMAZ): droplet isteklerine `X-Pixa-Seller: <ref>` başlığı eklenir.
+   * `ref` = partnerin sellerRef'i ya da satıcının accountId'si. Ana istemci başlıksız kalır.
+   */
+  useSeller(ref: string | number): PixaSellerClient;
+  /** Ana istemcide her zaman `seller_required` fırlatır — `useSeller(ref).integration(resourceName)` kullanın. */
+  integration(resourceName: ResourceNameLike): never;
+};
+
+/** `pixa.useSeller(ref)` görünümü — tüm kaynaklar + satıcıya özel entegrasyon yönetimi. */
+export type PixaSellerClient = Omit<PixaClient, 'integration'> & {
+  /** Görünümün satıcı kimliği (X-Pixa-Seller değeri ve lab yolundaki sellerRef). */
+  readonly sellerId: string;
+  /** Satıcının entegrasyonları: setup/status/disconnect (lab), fetchProducts/job (droplet). */
+  readonly integrations: PixaSellerIntegrations;
+  /** Tek entegrasyona bağlı kısayol: `integration(ResourceName.Ticimax).status()`. */
+  integration(resourceName: ResourceNameLike): PixaSellerIntegration;
 };
 
 function toBase64(s: string): string {
@@ -102,7 +148,20 @@ function toBase64(s: string): string {
  * Pixa Public API istemcisi oluşturur. Tüm uçlar `pixa.<kaynak>.<operationId>()` ile çağrılır; yanıt
  * zarfı soyulur ve tipli `data` döner. Hatalar `PixaApiError` olarak fırlatılır.
  */
-const DEFAULT_RESOLVE_URL = 'https://lab.pixasoftware.com/api/public/resolve';
+const DEFAULT_LAB_URL = 'https://lab.pixasoftware.com';
+const API_PATH = '/api/public/v1';
+const SESSION_PATH = '/api/public/resolve';
+const PARTNER_LAB_PATH = '/api/partner/v1';
+
+/**
+ * Yalnız origin verilmiş baseUrl'e (ör. lokal `http://localhost:3000`) API yolunu ekler.
+ * Yol içeren baseUrl (0.2.0 kullanımı) olduğu gibi kalır.
+ */
+export function normalizeBaseUrl(baseUrl: string): string {
+  let trimmed = String(baseUrl).replace(/\/+$/, '');
+  let m = /^(https?:\/\/[^/?#]+)$/i.exec(trimmed);
+  return m ? trimmed + API_PATH : trimmed;
+}
 
 export function createPixaClient(config: PixaClientConfig): PixaClient {
   const auth = config && config.auth;
@@ -111,44 +170,97 @@ export function createPixaClient(config: PixaClientConfig): PixaClient {
   }
 
   const authHeader = 'Basic ' + toBase64(auth.email + ':' + auth.apiToken);
+  // Lab adresi müşteriye açık bir seçenek değildir (tiplerde yok); yalnız Pixa'nın lokal testi `labUrl` geçirir.
+  const labUrl = String((config as any).labUrl || DEFAULT_LAB_URL).replace(/\/+$/, '');
   const makeHey = (baseUrl: string) => createClient(createConfig({
     baseUrl,
     headers: { Authorization: authHeader },
   }));
 
-  // baseUrl verildiyse eager; verilmediyse ilk istekte resolveUrl'den çözülüp oluşturulur (lazy).
-  let heyClient: ReturnType<typeof createClient> | null = config.baseUrl ? makeHey(config.baseUrl) : null;
+  // Lab partner istemcisi her zaman hazır (session gerektirmez).
+  const labHey = makeHey(labUrl + PARTNER_LAB_PATH);
+  // Droplet: baseUrl verildiyse eager; verilmediyse ilk istekte session'dan çözülür (lazy).
+  let heyClient: ReturnType<typeof createClient> | null = config.baseUrl
+    ? makeHey(normalizeBaseUrl(config.baseUrl))
+    : null;
   let heyPromise: Promise<ReturnType<typeof createClient>> | null = null;
+  let sessionPromise: Promise<PixaSession> | null = null;
 
-  // baseUrl'i e-postadan çözer (Authorization: Basic ile; e-posta URL'e konmaz). Dönen { baseUrl }.
-  async function resolveBaseUrl(): Promise<string> {
-    const url = config.resolveUrl || DEFAULT_RESOLVE_URL;
+  /** Lab'e GET /api/public/resolve atar (kimlik + IP kontrolü orada); hata zarfını PixaApiError'a çevirir. */
+  async function openSession(): Promise<PixaSession> {
+    const operationId = 'createSession';
+    const controller = config.timeoutMs ? new AbortController() : undefined;
+    const timer = controller ? setTimeout(() => controller.abort(), config.timeoutMs) : undefined;
     let res: Response;
     try {
-      res = await fetch(url, { headers: { Authorization: authHeader, Accept: 'application/json' } });
+      res = await fetch(labUrl + SESSION_PATH, {
+        method: 'GET',
+        headers: { Authorization: authHeader, Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined,
+      });
     } catch (err: any) {
-      throw new PixaApiError({ message: 'baseUrl çözülemedi (ağ): ' + ((err && err.message) || err), code: 'resolve_failed' });
+      const aborted = !!err && (err.name == 'AbortError' || /abort/i.test(String(err && err.message)));
+      throw new PixaApiError({
+        message: aborted
+          ? ('Session zaman aşımına uğradı (' + config.timeoutMs + 'ms)')
+          : ('Session açılamadı (ağ): ' + ((err && err.message) || String(err))),
+        code: aborted ? 'timeout' : 'network_error',
+        operationId,
+      });
+    } finally {
+      if (timer) { clearTimeout(timer); }
     }
     const body: any = await res.json().catch(() => null);
-    const env = (body && (body.data || body)) || {};
-    const baseUrl: string | undefined = env.baseUrl;
-    if (!res.ok || !baseUrl) {
+    const data: any = body && body.data;
+    const requestId: string | undefined = body ? body.request_id : undefined;
+    if (!res.ok || !body || body.success == false) {
+      throw PixaApiError.from({ error: body || undefined, response: res }, requestId, operationId);
+    }
+    if (!data || !data.baseUrl) {
       throw new PixaApiError({
-        message: (body && (body.message || (body.error && body.error.message))) || ('baseUrl çözülemedi (HTTP ' + res.status + ')'),
-        statusCode: res.status, code: 'resolve_failed',
+        message: 'Çözümleme yanıtında baseUrl yok.',
+        statusCode: res.status,
+        code: SESSION_ERROR_CODES.noDroplet,
+        requestId,
+        operationId,
       });
     }
-    if (config.onResolve) { try { config.onResolve(baseUrl); } catch (e) { /* yut */ } }
-    return baseUrl;
+    if (config.onRequestId) { config.onRequestId(requestId, { operationId, ok: true }); }
+    return { dropletUrl: data.baseUrl };
   }
 
-  // İstemciyi hazırlar: baseUrl varsa onu, yoksa bir kez resolve edip oluşturur (tek uçuş).
+  /** Session'ı bir kez açar ve cache'ler (tek uçuş). Hata cache'lenmez; sonraki çağrı yeniden dener. */
+  function getSession(): Promise<PixaSession> {
+    if (!sessionPromise) {
+      sessionPromise = openSession().catch((err) => {
+        sessionPromise = null;
+        throw err;
+      });
+    }
+    return sessionPromise;
+  }
+
+  // Droplet istemcisini hazırlar: baseUrl varsa onu, yoksa session'ın dropletUrl'ini kullanır (tek uçuş).
   function ensureClient(): Promise<ReturnType<typeof createClient>> {
     if (heyClient) { return Promise.resolve(heyClient); }
     if (!heyPromise) {
-      heyPromise = resolveBaseUrl().then((b) => { heyClient = makeHey(b); return heyClient; });
+      heyPromise = getSession().then((session) => {
+        if (config.onResolve) {
+          try { config.onResolve(session.dropletUrl); } catch (e) { /* yut */ }
+        }
+        heyClient = makeHey(normalizeBaseUrl(session.dropletUrl));
+        return heyClient;
+      }).catch((err) => {
+        heyPromise = null;
+        throw err;
+      });
     }
     return heyPromise;
+  }
+
+  // GET operasyonu mu? Üretilen uçlar + elle yazılan partner uçları.
+  function isIdempotent(operationId: string): boolean {
+    return IDEMPOTENT_OPS.has(operationId) || PARTNER_IDEMPOTENT_OPS.has(operationId);
   }
 
   const retryCfg: Required<PixaRetryConfig> | null =
@@ -159,7 +271,7 @@ export function createPixaClient(config: PixaClientConfig): PixaClient {
     if (!retryCfg || status == null) { return false; }
     if (retryCfg.retryOnStatuses.indexOf(status) === -1) { return false; }
     if (status === 429) { return true; }
-    return IDEMPOTENT_OPS.has(operationId);
+    return isIdempotent(operationId);
   }
 
   // Bir sonraki denemeden önce beklenecek süre (ms). 429'da Retry-After'a saygılı; aksi halde üstel + jitter.
@@ -177,8 +289,21 @@ export function createPixaClient(config: PixaClientConfig): PixaClient {
     return Math.min(expo + jitter, cfg.maxDelayMs);
   }
 
-  async function unwrap(operationId: string, fn: HeyFn, options?: any): Promise<PixaResult<any>> {
-    const client = await ensureClient(); // baseUrl verilmediyse ilk çağrıda resolve eder
+  // sellerId verilirse isteğe X-Pixa-Seller başlığı eklenir (kullanıcının headers'ı korunur).
+  // target 'lab' → partner lab istemcisi (session beklemez); 'droplet' → session/baseUrl istemcisi.
+  async function unwrap(
+    operationId: string,
+    fn: HeyFn,
+    options?: any,
+    sellerId?: string,
+    target?: 'lab' | 'droplet',
+  ): Promise<PixaResult<any>> {
+    const client = target == 'lab' ? labHey : await ensureClient();
+    if (sellerId != null) {
+      const userHeaders = (options && options.headers) || {};
+      const headers = Object.assign({}, userHeaders, { [SELLER_HEADER]: sellerId });
+      options = Object.assign({}, options, { headers });
+    }
     const maxAttempts = retryCfg ? retryCfg.attempts : 0;
     let attempt = 0;
     // for (bounded) — sonsuz döngü riski yok; maxAttempts + 1 deneme.
@@ -192,7 +317,7 @@ export function createPixaClient(config: PixaClientConfig): PixaClient {
         if (timer) { clearTimeout(timer); }
         const aborted = !!err && (err.name === 'AbortError' || /abort/i.test(String(err && err.message)));
         // Ağ/abort hatası GET'te yeniden denenebilir; aksi halde tipli hata fırlat.
-        if (attempt < maxAttempts && IDEMPOTENT_OPS.has(operationId)) {
+        if (attempt < maxAttempts && isIdempotent(operationId)) {
           await sleep(retryDelayMs(attempt, undefined));
           attempt++;
           continue;
@@ -243,24 +368,59 @@ export function createPixaClient(config: PixaClientConfig): PixaClient {
     }
   }
 
-  const pixa: any = { paginate };
-  // Alttaki hey-api istemcisi — lazy modda ilk istekten sonra hazır olur.
-  Object.defineProperty(pixa, 'client', {
-    enumerable: true,
-    get() {
-      if (!heyClient) { throw new Error('İstemci henüz hazır değil — baseUrl resolve ediliyor; önce bir istek atın.'); }
-      return heyClient;
-    },
-  });
-  for (const resName of Object.keys(RESOURCES)) {
-    const ops: Record<string, HeyFn> = (RESOURCES as any)[resName];
-    const bound: Record<string, (o?: any) => Promise<PixaResult<any>>> = {};
-    for (const opId of Object.keys(ops)) {
-      const fn = ops[opId];
-      if (!fn) { continue; }
-      bound[opId] = (options?: any) => unwrap(opId, fn, options);
-    }
-    pixa[resName] = bound;
+  // Elle yazılan (spec'te olmayan) uçlar için hey-api çağrısı: yöntem + yol, seçenekler aynen geçer.
+  function rawOp(method: 'get' | 'post' | 'put' | 'delete', url: string): HeyFn {
+    return (opts?: any) => opts.client[method](Object.assign({ url }, opts));
   }
-  return pixa as PixaClient;
+
+  // Bir istemci görünümü kurar. sellerId null → ana istemci (başlıksız); dolu → satıcı görünümü.
+  // Görünümler aynı hey-api istemcilerini / session cache'ini paylaşır; görünüm kurmak istek atmaz.
+  const labCall: PartnerCall = (operationId, method, url, options) =>
+    unwrap(operationId, rawOp(method, url), options, undefined, 'lab');
+  const dropletCall: PartnerCall = (operationId, method, url, options) =>
+    unwrap(operationId, rawOp(method, url), options, undefined, 'droplet');
+  const partner = createPartner(labCall, dropletCall);
+
+  function buildView(sellerId: string | null): any {
+    const sid = sellerId == null ? undefined : sellerId;
+    const view: any = { paginate };
+    // Alttaki hey-api istemcisi — lazy modda ilk istekten sonra hazır olur.
+    Object.defineProperty(view, 'client', {
+      enumerable: true,
+      get() {
+        if (!heyClient) { throw new Error('İstemci henüz hazır değil — droplet adresi ilk istekte çözülür; önce bir istek atın.'); }
+        return heyClient;
+      },
+    });
+    for (const resName of Object.keys(RESOURCES)) {
+      const ops: Record<string, HeyFn> = (RESOURCES as any)[resName];
+      const bound: Record<string, (o?: any) => Promise<PixaResult<any>>> = {};
+      for (const opId of Object.keys(ops)) {
+        const fn = ops[opId];
+        if (!fn) { continue; }
+        bound[opId] = (options?: any) => unwrap(opId, fn, options, sid);
+      }
+      view[resName] = bound;
+    }
+    view.partner = partner;
+    view.useSeller = (ref: string | number) => {
+      if (ref == null || String(ref).trim() == '') {
+        throw new Error('useSeller(ref): satıcı kimliği (sellerRef ya da accountId) zorunludur.');
+      }
+      return buildView(String(ref).trim());
+    };
+    if (sid == null) {
+      view.integration = () => { throw sellerRequiredError(); };
+    } else {
+      const sellerCall: PartnerCall = (operationId, method, url, options) =>
+        unwrap(operationId, rawOp(method, url), options, sid, 'droplet');
+      const integrations = createSellerIntegrations(labCall, sellerCall, sid);
+      view.sellerId = sid;
+      view.integrations = integrations;
+      view.integration = (resourceName: ResourceNameLike) => bindSellerIntegration(integrations, resourceName);
+    }
+    return view;
+  }
+
+  return buildView(null) as PixaClient;
 }

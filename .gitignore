@@ -6,3 +6,7 @@ generated/
 .env
 .env.*
 coverage/
+.claude/
+*.local.json
+.npmrc
+!.env.example

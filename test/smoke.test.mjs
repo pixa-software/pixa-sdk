@@ -19,32 +19,32 @@ const hdr = (req, name) => req.headers.get(name);
 const CFG = { baseUrl: 'https://firma.test/api/public/v1', auth: { email: 'a@b.com', apiToken: 'TKN' } };
 
 test('sürüm export edildi', () => {
-  assert.equal(SDK_VERSION, '0.2.0');
+  assert.equal(SDK_VERSION, '0.3.0');
 });
 
-test('auth zorunlu, baseUrl OPSİYONEL (resolve ile)', () => {
+test('auth zorunlu, baseUrl OPSİYONEL (lab session ile)', () => {
   assert.throws(() => createPixaClient({ baseUrl: CFG.baseUrl }), /auth/);   // auth şart
-  assert.doesNotThrow(() => createPixaClient({ auth: CFG.auth }));           // baseUrl yoksa resolve edilecek
+  assert.doesNotThrow(() => createPixaClient({ auth: CFG.auth }));           // baseUrl yoksa session ile çözülecek
 });
 
-test('baseUrl yoksa resolveUrl\'den çözülür (auto-resolve, bir kez)', async () => {
+test('baseUrl yoksa lab resolve\'dan çözülür (bir kez)', async () => {
   let resolveCount = 0, resolveAuth = null, apiUrl = null;
   mockFetch(async (req) => {
-    if (String(req.url).endsWith('/api/public/resolve')) {
+    if (String(req.url) == 'https://dir.test/api/public/resolve') {
       resolveCount++; resolveAuth = hdr(req, 'authorization');
-      return jsonResponse({ success: true, data: { baseUrl: 'https://acme.api.test/api/public/v1' } });
+      return jsonResponse({ success: true, data: { baseUrl: 'https://acme.api.test/api/public/v1', tenantId: 'u', dropletId: 1 } });
     }
     apiUrl = req.url;
     if (String(req.url).includes('/orders')) { return jsonResponse({ success: true, request_id: 'r', data: [{ id: 1 }] }); }
     return jsonResponse({ success: true, request_id: 'r', data: { userId: 1 } });
   });
-  const pixa = createPixaClient({ auth: CFG.auth, resolveUrl: 'https://dir.test/api/public/resolve' });
+  const pixa = createPixaClient({ auth: CFG.auth, labUrl: 'https://dir.test' });
   const a = await pixa.system.getCurrentUser();
-  const b = await pixa.orders.listOrders({ query: { limit: 1 } }); // ikinci çağrı resolve'u TEKRAR etmemeli
+  const b = await pixa.orders.listOrders({ query: { limit: 1 } }); // ikinci çağrı session'ı TEKRAR açmamalı
   assert.equal(a.data.userId, 1);
-  assert.equal(resolveCount, 1, 'resolve yalnız bir kez (cache)');
+  assert.equal(resolveCount, 1, 'session yalnız bir kez (cache)');
   assert.equal(resolveAuth, 'Basic ' + Buffer.from('a@b.com:TKN').toString('base64')); // e-posta Basic'ten
-  assert.ok(String(apiUrl).startsWith('https://acme.api.test/api/public/v1'), 'çözülen baseUrl kullanıldı');
+  assert.ok(String(apiUrl).startsWith('https://acme.api.test/api/public/v1'), 'session dropletUrl kullanıldı');
   assert.ok(Array.isArray(b.data));
 });
 
