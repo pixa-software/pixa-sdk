@@ -283,7 +283,9 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
   sitede tanımlı firmaları listeler.
 - Para birimi yalnız TL'dir. Kapıda ödeme hizmet bedelini `serviceAmount` ile verin; sitede
   ödeme tutarına eklenir, sipariş toplamında ayrı görünmez.
-- Kontrol geçmezse **sipariş hiç oluşmaz** ve hata fırlatılır (`ORDER_ERROR_CODES`).
+- İlk istekte kontrol geçmezse **sipariş hiç oluşmaz** ve hata fırlatılır (`ORDER_ERROR_CODES`). Aynı numaranın
+  tekrarında hata alırsanız sipariş Pixa'da kayıtlıdır: **yeni numara üretmeyin**, aynı numarayla tekrar deneyin.
+  Sitede iptal/iade edilmiş siparişin numarası yeniden kullanılamaz (`data.target.ok = false`).
 - Sitedeki sevk durumu ve kargo takip bilgisi geri gelmez; sitede yapılan iptal/iade, sipariş çekimi açıksa gelir.
 - Ad ya da açık adres eksikse hata `bad_request` (400) olur. İptal edilmiş bir siparişin numarası yeniden kullanılamaz (400).
 - Siparişi sonradan iptal ederseniz siteye yalnız satıcının "iptalleri siteye ilet" ayarı açıksa iletilir.
@@ -293,6 +295,7 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
 | `email_required` | 422 | Geçerli müşteri e-postası yok |
 | `address_incomplete` | 422 | İl ya da ilçe eksik |
 | `price_required` | 422 | `salePrice` yok ya da sıfır |
+| `price_invalid` | 422 | `salePrice` ikiden fazla ondalıklı |
 | `variant_not_matched` | 422 | Bir satır sitedeki ürünle eşleşmedi |
 | `quantity_invalid` | 422 | Ürün adedi geçersiz |
 | `total_mismatch` | 422 | Toplam, kalemler ve kargo toplamından büyük |

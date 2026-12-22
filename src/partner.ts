@@ -133,8 +133,10 @@ export interface PartnerOrderInput {
   cargoCompanyName?: string;
   shippingAmount?: number;
   shippingTaxRate?: number;
-  /** 2 = kredi kartı, 8 = kapıda nakit, 9 = kapıda kredi kartı. */
+  /** 2 = kredi kartı, 4 = havale/EFT, 8 = kapıda nakit, 9 = kapıda kredi kartı. */
   paymentType?: number;
+  /** Kapıda ödeme hizmet bedeli (yalnız paymentType 8/9). */
+  serviceAmount?: number;
   note?: string;
 }
 
@@ -151,7 +153,8 @@ export interface PartnerOrderResult {
   };
 }
 
-/** createOrder() hata kodları (`PixaApiError.code`). order_in_progress ve order_mismatch dışında sipariş oluşmaz. */
+/** createOrder() hata kodları (`PixaApiError.code`). İlk istekte hata sipariş oluşmadığı anlamına gelir (order_in_progress hariç); aynı numaranın tekrarında sipariş
+ * Pixa'da kayıtlıdır (hata mesajı bunu söyler): yeni numara üretmeyin. */
 export const ORDER_ERROR_CODES = {
   emailRequired: 'email_required',
   addressIncomplete: 'address_incomplete',
@@ -165,6 +168,7 @@ export const ORDER_ERROR_CODES = {
   targetUnavailable: 'target_unavailable',
   discountNotSupported: 'discount_not_supported',
   priceRequired: 'price_required',
+  priceInvalid: 'price_invalid',
   targetPlatformSource: 'target_platform_source',
   /** 409 — bu numaralı sipariş farklı tutarda kayıtlı. */
   orderMismatch: 'order_mismatch',
