@@ -21,8 +21,12 @@ export type {
   PixaResult,
   PixaSellerClient,
 } from './client';
-export { SELLER_HEADER, PARTNER_ERROR_CODES } from './partner';
+export { SELLER_HEADER, PARTNER_ERROR_CODES, ORDER_ERROR_CODES } from './partner';
 export type {
+  PartnerOrderInput,
+  PartnerOrderLine,
+  PartnerOrderAddress,
+  PartnerOrderResult,
   PixaPartner,
   PixaPartnerSellers,
   PartnerInfo,

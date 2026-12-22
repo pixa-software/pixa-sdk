@@ -1,10 +1,11 @@
 # @pixasoftware/sdk
 
-**Satıcılarınızı Pixa'ya bağlayın, ürünlerini tek API ile alın.**
+**Satıcılarınızı Pixa'ya bağlayın; ürünlerini alın, siparişlerini sitelerine yazın.**
 
 `@pixasoftware/sdk`, Pixa Public API'nin resmi TypeScript/JavaScript istemcisidir. **Partner** hesapları bu SDK ile
 kendi platformlarındaki satıcılar için Pixa'da hesap açar, satıcının e-ticaret sitesini bağlar ve ürünlerini tam
-veriyle (varyant, stok, fiyat, marka, kategori, görsel) çeker. Satıcının API adresini, kimlik bilgisini saklamayı ya da
+veriyle (varyant, stok, fiyat, marka, kategori, görsel) çeker ve kendi kanallarında oluşan siparişi satıcının sitesine
+yazar. Sipariş yazma bugün yalnız **Ticimax** için desteklenir. Satıcının API adresini, kimlik bilgisini saklamayı ya da
 entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları sizin yerinize yönetir.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6)
@@ -39,6 +40,7 @@ entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları siz
  3. integrations.setup() ───────────▶  Bilgileri satıcının sitesinde dener, doğruysa bağlar
  4. fetchProducts()      ───────────▶  Ürünleri arka planda çeker, size bir iş numarası (jobId) döner
  5. job(jobId)           ◀───────────  İş bitince ürünleri sayfa sayfa verir
+ 6. createOrder()        ───────────▶  Siparişi satıcının Pixa hesabında açar ve sitesine yazar
 ```
 
 Dört kavram yeterli:
@@ -244,7 +246,64 @@ job.data.productsPagination;  // { total, limit, offset, hasMore, nextOffset }
 
 Bir alan satıcının sisteminde boşsa yanıtta da boş gelir (ör. görseli olmayan ürünlerde `images: []`).
 
-### 7. Kullanım özeti
+### 7. Satıcının sitesine sipariş yazma
+
+Ürün çekmeyle aynı biçimdedir: platformu `ResourceName` ile seçersiniz, gerisi her platformda aynıdır.
+Bugün yalnız `ResourceName.Ticimax` desteklenir.
+
+```ts
+const seller = pixa.useSeller('MAGAZA-42');
+
+const { data } = await seller.integrations.createOrder(ResourceName.Ticimax, {
+  purchaseNumber: 'SIPARIS-10001',    // sizin sipariş numaranız (tekil)
+  customer: { name: 'Ad', surname: 'Soyad', email: 'alici@example.com' },
+  shipmentAddress: { name: 'Ad', surname: 'Soyad', fullAddress: 'Mahalle, sokak, no', city: 'İstanbul', district: 'Kadıköy' },
+  products: [{ barcode: '8680000000000', quantity: 1, salePrice: 900, taxRate: 10 }],
+  cargoCompanyName: 'Aras Kargo',
+  shippingAmount: 49.9,
+  paymentType: 2,                     // 2 = kredi kartı, 8/9 = kapıda ödeme
+});
+
+data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
+```
+
+**Adımlar**
+
+1. Satırlara `fetchProducts` ile aldığınız ürünün (ya da varyantın) `barcode` veya `sku` değerini aynen yazın.
+2. `createOrder` çağırın.
+3. `data.target.ok` `true` ise sipariş sitededir. `false` ise Pixa'da kayıtlıdır: **aynı isteği tekrar gönderin**.
+   Aynı `purchaseNumber` ikinci bir sipariş açmaz.
+
+**Kurallar**
+
+- E-posta, il ve ilçe zorunludur. `invoiceAddress` verilmezse teslimat adresi kullanılır.
+- `salePrice` ödenen birim fiyattır (KDV dahil). İndirimi fiyata yansıtın.
+- `cargoCompanyName` satıcının sitesinde tanımlı bir firmanın adıdır. Büyük/küçük harf ve "Kargo" eki önemsizdir.
+  Vermezseniz satıcının entegrasyon ayarındaki firma kullanılır. Ayar da yoksa ya da ad bulunamazsa hata mesajı
+  sitede tanımlı firmaları listeler.
+- Para birimi yalnız TL'dir. Kapıda ödeme hizmet bedeli bu yolla gönderilemez.
+- Kontrol geçmezse **sipariş hiç oluşmaz** ve hata fırlatılır (`ORDER_ERROR_CODES`).
+- Sitedeki sipariş durumu ve kargo takip bilgisi Pixa'ya geri gelmez.
+- Siparişi sonradan iptal ederseniz siteye yalnız satıcının "iptalleri siteye ilet" ayarı açıksa iletilir.
+
+| `e.code` | HTTP | Ne oldu? |
+|---|---|---|
+| `email_required` | 422 | Geçerli müşteri e-postası yok |
+| `address_incomplete` | 422 | Ad, açık adres, il ya da ilçe eksik |
+| `variant_not_matched` | 422 | Bir satır sitedeki ürünle eşleşmedi |
+| `quantity_invalid` | 422 | Ürün adedi geçersiz |
+| `total_mismatch` | 422 | Toplam, kalemler ve kargo toplamından büyük |
+| `cargo_company_missing` | 422 | Kargo firması adı verilmedi, ayar da yok |
+| `cargo_company_not_matched` | 422 | Verilen adda kargo firması sitede yok |
+| `currency_not_supported` | 422 | Para birimi TL değil |
+| `target_platform_unsupported` | 400 | Bu platforma sipariş yazılamıyor |
+| `seller_not_connected` | 409 | Satıcıda entegrasyon bağlı değil |
+| `target_unavailable` | 409 | Satıcının sitesi yanıt vermedi; sipariş oluşmadı, tekrar deneyin |
+| `order_in_progress` | 409 | Aynı numarayla bir istek sürüyor |
+| `order_mismatch` | 409 | Bu numaralı sipariş farklı tutarda kayıtlı |
+| `discount_not_supported` | 422 | Satır indirimi alanı gönderildi; indirimi `salePrice`'a yansıtın |
+
+### 8. Kullanım özeti
 
 Partner hesabınızın API kullanımını toplam ve satıcı bazında görürsünüz:
 

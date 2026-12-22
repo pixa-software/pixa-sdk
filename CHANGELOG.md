@@ -2,6 +2,13 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 
+## 0.4.0 — satıcının sitesine sipariş yazma
+
+- `seller.integrations.createOrder(resourceName, order)` ve `seller.integration(resourceName).createOrder(order)`:
+  sipariş satıcının Pixa hesabında açılır ve aynı istekte sitesine yazılır. Bugün yalnız `ResourceName.Ticimax`.
+- `ORDER_ERROR_CODES`, `PartnerOrderInput`, `PartnerOrderResult`.
+- `orders.createOrderManual`: yeni `targetPlatform` alanı. Verilmeyen istekler değişmez.
+
 ## 0.3.0 — lab oturumu + partner / satıcı katmanı
 
 - **Adres çözümleme:** `baseUrl` verilmezse SDK ilk istekte Pixa'ya `GET /api/public/resolve` atar ve dönen `baseUrl`'i
