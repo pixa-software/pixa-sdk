@@ -151,7 +151,7 @@ export interface PartnerOrderResult {
   };
 }
 
-/** createOrder() hata kodları (`PixaApiError.code`); hiçbirinde sipariş oluşmaz (order_in_progress hariç). */
+/** createOrder() hata kodları (`PixaApiError.code`). order_in_progress ve order_mismatch dışında sipariş oluşmaz. */
 export const ORDER_ERROR_CODES = {
   emailRequired: 'email_required',
   addressIncomplete: 'address_incomplete',
@@ -164,6 +164,8 @@ export const ORDER_ERROR_CODES = {
   targetPlatformUnsupported: 'target_platform_unsupported',
   targetUnavailable: 'target_unavailable',
   discountNotSupported: 'discount_not_supported',
+  priceRequired: 'price_required',
+  targetPlatformSource: 'target_platform_source',
   /** 409 — bu numaralı sipariş farklı tutarda kayıtlı. */
   orderMismatch: 'order_mismatch',
   /** 409 — aynı sipariş numarasıyla bir istek sürüyor. */

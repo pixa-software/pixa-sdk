@@ -281,15 +281,18 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
 - `cargoCompanyName` satıcının sitesinde tanımlı bir firmanın adıdır. Büyük/küçük harf ve "Kargo" eki önemsizdir.
   Vermezseniz satıcının entegrasyon ayarındaki firma kullanılır. Ayar da yoksa ya da ad bulunamazsa hata mesajı
   sitede tanımlı firmaları listeler.
-- Para birimi yalnız TL'dir. Kapıda ödeme hizmet bedeli bu yolla gönderilemez.
+- Para birimi yalnız TL'dir. Kapıda ödeme hizmet bedelini `serviceAmount` ile verin; sitede
+  ödeme tutarına eklenir, sipariş toplamında ayrı görünmez.
 - Kontrol geçmezse **sipariş hiç oluşmaz** ve hata fırlatılır (`ORDER_ERROR_CODES`).
-- Sitedeki sipariş durumu ve kargo takip bilgisi Pixa'ya geri gelmez.
+- Sitedeki sevk durumu ve kargo takip bilgisi geri gelmez; sitede yapılan iptal/iade, sipariş çekimi açıksa gelir.
+- Ad ya da açık adres eksikse hata `bad_request` (400) olur. İptal edilmiş bir siparişin numarası yeniden kullanılamaz (400).
 - Siparişi sonradan iptal ederseniz siteye yalnız satıcının "iptalleri siteye ilet" ayarı açıksa iletilir.
 
 | `e.code` | HTTP | Ne oldu? |
 |---|---|---|
 | `email_required` | 422 | Geçerli müşteri e-postası yok |
-| `address_incomplete` | 422 | Ad, açık adres, il ya da ilçe eksik |
+| `address_incomplete` | 422 | İl ya da ilçe eksik |
+| `price_required` | 422 | `salePrice` yok ya da sıfır |
 | `variant_not_matched` | 422 | Bir satır sitedeki ürünle eşleşmedi |
 | `quantity_invalid` | 422 | Ürün adedi geçersiz |
 | `total_mismatch` | 422 | Toplam, kalemler ve kargo toplamından büyük |
