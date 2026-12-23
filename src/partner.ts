@@ -150,6 +150,8 @@ export interface PartnerOrderResult {
     ok: boolean;
     orderId: string;
     message: string;
+    /** Yalnız SDK üretir: 'target_not_written' — sunucu hedefe yazmayı desteklemiyor; tekrar göndermeyin. */
+    code?: string;
   };
 }
 
@@ -325,6 +327,19 @@ function requireResourceName(resourceName: ResourceNameLike): string {
   return value;
 }
 
+/**
+ * `targetPlatform`'u tanımayan (güncellenmemiş) sunucu siparişi açar ama `data.target` dönmez; sessiz kalmasın diye
+ * aynı alan "yazılmadı" olarak doldurulur.
+ */
+function markTargetNotWritten(result: PartnerResult<any>, platform: string): PartnerResult<any> {
+  if (result.data && !result.data.target) {
+    let message = 'Pixa sunucusu hedefe yazmayı desteklemiyor: sipariş Pixa\'da açıldı, siteye yazılmadı. ' +
+      'Tekrar göndermeyin, Pixa desteğine başvurun.';
+    result.data.target = { platform, ok: false, orderId: '', code: 'target_not_written', message };
+  }
+  return result;
+}
+
 /** Tanımsız alanları atarak sorgu nesnesi kurar. */
 function compactQuery(source: Record<string, unknown>): Record<string, unknown> | undefined {
   let query: Record<string, unknown> = {};
@@ -393,7 +408,8 @@ export function createSellerIntegrations(labCall: PartnerCall, sellerCall: Partn
     },
     createOrder(resourceName: ResourceNameLike, order: PartnerOrderInput) {
       let body = { ...order, targetPlatform: requireResourceName(resourceName) };
-      return sellerCall('createOrderManual', 'post', '/orders/manual', { body });
+      return sellerCall('createOrderManual', 'post', '/orders/manual', { body })
+        .then((result) => markTargetNotWritten(result, body.targetPlatform));
     },
     job(jobId: string | number, options?: PartnerJobOptions) {
       let o = options || {};

@@ -348,3 +348,14 @@ test('seller.integrations.createOrder — /orders/manual, targetPlatform ve X-Pi
   assert.deepEqual(calls[0].body, { purchaseNumber: 'S1', products: [], targetPlatform: 'Ticimax' });
   assert.equal(calls[0].seller, 'S-1');
 });
+
+test('createOrder — yanıtta target yoksa (eski sunucu) ok:false ve açık uyarı döner', async () => {
+  recordFetch(() => jsonResponse({ success: true, data: { purchaseNumber: 'S2', id: 2 } }));
+  const res = await createPixaClient(CFG).useSeller('S-1').integrations.createOrder(ResourceName.Ticimax, { purchaseNumber: 'S2', products: [] });
+  assert.equal(res.data.id, 2);
+  assert.equal(res.data.target.ok, false);
+  assert.equal(res.data.target.code, 'target_not_written');
+  assert.equal(res.data.target.platform, 'Ticimax');
+  assert.equal(res.data.target.orderId, '');
+  assert.match(res.data.target.message, /siteye yazılmadı/);
+});

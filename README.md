@@ -272,13 +272,14 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
 
 1. Satırlara `fetchProducts` ile aldığınız ürünün (ya da varyantın) `barcode` veya `sku` değerini aynen yazın.
 2. `createOrder` çağırın.
-3. `data.target.ok` `true` ise sipariş sitededir. `false` ise Pixa'da kayıtlıdır: **aynı isteği tekrar gönderin**.
+3. `data.target.ok` `true` ise sipariş sitededir. `false` ise Pixa'da kayıtlıdır: **aynı isteği tekrar gönderin** (`code` `target_not_written` hariç, bkz. Kurallar).
    Aynı `purchaseNumber` ikinci bir sipariş açmaz.
 
 **Kurallar**
 
 - E-posta, il ve ilçe zorunludur. `invoiceAddress` verilmezse teslimat adresi kullanılır.
-- Güncellenmemiş Pixa sunucusu `targetPlatform` alanını yok sayar: sipariş Pixa'da açılır, siteye yazılmaz, hata dönmez ve yanıtta `data.target` bulunmaz. `data.target` yoksa sipariş siteye yazılmamıştır; Pixa desteğine başvurun.
+- `data.target.code` `target_not_written` ise Pixa sunucunuz sipariş yazmayı henüz desteklemiyor: sipariş Pixa'da açılmıştır,
+  siteye yazılmamıştır. **Tekrar göndermeyin**, Pixa desteğine başvurun.
 - `salePrice` ödenen birim fiyattır (KDV dahil). İndirimi fiyata yansıtın.
 - `cargoCompanyName` satıcının sitesinde tanımlı bir firmanın adıdır. Büyük/küçük harf ve "Kargo" eki önemsizdir.
   Vermezseniz satıcının entegrasyon ayarındaki firma kullanılır. Ayar da yoksa ya da ad bulunamazsa hata mesajı
