@@ -2,6 +2,10 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 
+## 0.4.1
+
+- `createOrder`: sunucu `data.target` dönmezse (hedefe yazmayı desteklemiyor) SDK `data.target.ok = false`, `code = 'target_not_written'` ve açıklama döner.
+
 ## 0.4.0 — satıcının sitesine sipariş yazma
 
 - `seller.integrations.createOrder(resourceName, order)` ve `seller.integration(resourceName).createOrder(order)`:

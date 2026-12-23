@@ -9,7 +9,7 @@
 //   const seller = pixa.useSeller('S-1');                        // partner: satıcı görünümü
 //   await seller.integrations.status(ResourceName.Ticimax);
 
-export const SDK_VERSION = '0.4.0';
+export const SDK_VERSION = '0.4.1';
 /** Bu SDK'nın desteklediği Pixa API yol sürümü (.../api/public/v1). */
 export const SUPPORTED_API_VERSION = 'v1' as const;
 
