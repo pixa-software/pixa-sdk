@@ -9,6 +9,10 @@ Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 - `ORDER_ERROR_CODES`, `PartnerOrderInput`, `PartnerOrderResult`.
 - `orders.createOrderManual`: yeni `targetPlatform` alanı. Verilmeyen istekler değişmez.
 
+## 0.3.1 — README notu
+
+- Ürün getirme bölümüne not: Ticimax'te stok kodu **ve** barkodu boş tek varyantlı ürün ile varyantı olmayan ürün içe alınmayabilir. Kodda ve API'de değişiklik yok.
+
 ## 0.3.0 — lab oturumu + partner / satıcı katmanı
 
 - **Adres çözümleme:** `baseUrl` verilmezse SDK ilk istekte Pixa'ya `GET /api/public/resolve` atar ve dönen `baseUrl`'i
