@@ -9,7 +9,7 @@
 //   const seller = pixa.useSeller('S-1');                        // partner: satıcı görünümü
 //   await seller.integrations.status(ResourceName.Ticimax);
 
-export const SDK_VERSION = '0.3.1';
+export const SDK_VERSION = '0.4.0';
 /** Bu SDK'nın desteklediği Pixa API yol sürümü (.../api/public/v1). */
 export const SUPPORTED_API_VERSION = 'v1' as const;
 
@@ -21,8 +21,12 @@ export type {
   PixaResult,
   PixaSellerClient,
 } from './client';
-export { SELLER_HEADER, PARTNER_ERROR_CODES } from './partner';
+export { SELLER_HEADER, PARTNER_ERROR_CODES, ORDER_ERROR_CODES } from './partner';
 export type {
+  PartnerOrderInput,
+  PartnerOrderLine,
+  PartnerOrderAddress,
+  PartnerOrderResult,
   PixaPartner,
   PixaPartnerSellers,
   PartnerInfo,

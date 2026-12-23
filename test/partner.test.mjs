@@ -338,3 +338,13 @@ test('baseUrl yalnız origin ise (lokal) API yolu eklenir, session atlanır', as
     BASE + '/me',
   ]);
 });
+
+test('seller.integrations.createOrder — /orders/manual, targetPlatform ve X-Pixa-Seller', async () => {
+  const calls = recordFetch(() => jsonResponse({ success: true, data: { purchaseNumber: 'S1', id: 1, target: { platform: 'Ticimax', ok: true, orderId: '9', message: '' } } }));
+  const ticimax = createPixaClient(CFG).useSeller('S-1').integration(ResourceName.Ticimax);
+  const res = await ticimax.createOrder({ purchaseNumber: 'S1', products: [] });
+  assert.equal(res.data.target.orderId, '9');
+  assert.deepEqual(calls.map((c) => [c.method, c.origin + c.path]), [['POST', 'https://firma.test/api/public/v1/orders/manual']]);
+  assert.deepEqual(calls[0].body, { purchaseNumber: 'S1', products: [], targetPlatform: 'Ticimax' });
+  assert.equal(calls[0].seller, 'S-1');
+});

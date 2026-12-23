@@ -19,7 +19,7 @@ const hdr = (req, name) => req.headers.get(name);
 const CFG = { baseUrl: 'https://firma.test/api/public/v1', auth: { email: 'a@b.com', apiToken: 'TKN' } };
 
 test('sürüm export edildi', () => {
-  assert.equal(SDK_VERSION, '0.3.1');
+  assert.equal(SDK_VERSION, '0.4.0');
 });
 
 test('auth zorunlu, baseUrl OPSİYONEL (lab session ile)', () => {

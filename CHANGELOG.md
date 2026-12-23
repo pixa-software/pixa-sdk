@@ -2,6 +2,14 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 
+## 0.4.0 — satıcının sitesine sipariş yazma
+
+- `seller.integrations.createOrder(resourceName, order)` ve `seller.integration(resourceName).createOrder(order)`:
+  sipariş satıcının Pixa hesabında açılır ve aynı istekte sitesine yazılır. Bugün yalnız `ResourceName.Ticimax`.
+- `ORDER_ERROR_CODES`, `PartnerOrderInput`, `PartnerOrderResult`.
+- `orders.createOrderManual`: yeni `targetPlatform` alanı. Verilmeyen istekler değişmez.
+- Güncellenmemiş Pixa sunucusu `targetPlatform` alanını yok sayar: sipariş Pixa'da açılır, siteye yazılmaz, hata dönmez ve yanıtta `data.target` bulunmaz. `data.target` yoksa sipariş siteye yazılmamıştır; Pixa desteğine başvurun.
+
 ## 0.3.1 — README notu
 
 - Ürün getirme bölümüne not: Ticimax'te stok kodu **ve** barkodu boş tek varyantlı ürün ile varyantı olmayan ürün içe alınmayabilir. Kodda ve API'de değişiklik yok.

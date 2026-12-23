@@ -7908,6 +7908,13 @@
                   },
                   "erpName": {
                     "type": "string"
+                  },
+                  "targetPlatform": {
+                    "type": "string",
+                    "enum": [
+                      "Ticimax"
+                    ],
+                    "description": "Siparişin kayıttan hemen sonra yazılacağı platform. Kontroller kayıttan önce yapılır: müşteri e-postası, il ve ilçe dahil adres, her satırın hedefte barkod ya da stok koduyla (ürün çekmede dönen değerler) eşleşmesi, kargo firması (cargoCompanyName; verilmezse entegrasyon ayarı). Kontrol geçmezse sipariş hiç oluşmaz (422; error.code email_required / address_incomplete / variant_not_matched / quantity_invalid / total_mismatch / cargo_company_missing / cargo_company_not_matched / currency_not_supported / price_required / price_invalid / discount_not_supported). Desteklenmeyen hedef 400 target_platform_unsupported, platform alanıyla birlikte 400 target_platform_source. Aynı numarayla süren istek 409 order_in_progress, farklı tutar 409 order_mismatch. Entegrasyon kurulu değilse 409 seller_not_connected, hedef yanıt vermezse 409 target_unavailable. salePrice ödenen birim fiyat olmalı; satır indirimi alanları reddedilir (discount_not_supported). Sonuç data.target alanında döner: platform, ok, orderId, message. Aynı purchaseNumber + targetPlatform tekrar gönderilirse yeni sipariş açılmaz: yazılmışsa sonuç döner, yazılamamışsa yeniden denenir."
                   }
                 }
               }

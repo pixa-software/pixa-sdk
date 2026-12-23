@@ -95,6 +95,87 @@ export interface PartnerJobStart {
   [extra: string]: unknown;
 }
 
+/** Sipariş adresi. `city` ve `district` hedef platforma yazarken zorunludur. */
+export interface PartnerOrderAddress {
+  name: string;
+  surname?: string;
+  company?: string;
+  fullAddress: string;
+  city: string;
+  district: string;
+  postalCode?: string;
+  phoneNumber?: string;
+  taxNumber?: string;
+  taxOffice?: string;
+}
+
+/** Sipariş satırı. `barcode` ya da `sku` ürün çekmede dönen değerdir. */
+export interface PartnerOrderLine {
+  barcode?: string;
+  sku?: string;
+  name?: string;
+  quantity: number;
+  /** Ödenen birim fiyat, KDV dahil. */
+  salePrice: number;
+  taxRate: number;
+}
+
+/** createOrder() girdisi; her hedef platformda aynıdır. */
+export interface PartnerOrderInput {
+  /** Sizin sipariş numaranız; tekrar gönderim yeni sipariş açmaz. */
+  purchaseNumber: string;
+  customer: { name: string; surname?: string; email: string; phoneNumber?: string };
+  shipmentAddress: PartnerOrderAddress;
+  /** Verilmezse teslimat adresi kullanılır. */
+  invoiceAddress?: PartnerOrderAddress;
+  products: PartnerOrderLine[];
+  /** Kargo firmasının adı (ör. 'Aras Kargo'); verilmezse satıcının entegrasyon ayarındaki firma. */
+  cargoCompanyName?: string;
+  shippingAmount?: number;
+  shippingTaxRate?: number;
+  /** 2 = kredi kartı, 4 = havale/EFT, 8 = kapıda nakit, 9 = kapıda kredi kartı. */
+  paymentType?: number;
+  /** Kapıda ödeme hizmet bedeli (yalnız paymentType 8/9). */
+  serviceAmount?: number;
+  note?: string;
+}
+
+/** createOrder() yanıtının data alanı. */
+export interface PartnerOrderResult {
+  purchaseNumber: string;
+  id: number;
+  target: {
+    platform: string;
+    /** false ise sipariş Pixa'da kayıtlı, hedefe yazılamamış: aynı isteği tekrar gönderin. */
+    ok: boolean;
+    orderId: string;
+    message: string;
+  };
+}
+
+/** createOrder() hata kodları (`PixaApiError.code`). İlk istekte hata sipariş oluşmadığı anlamına gelir (order_in_progress hariç); aynı numaranın tekrarında sipariş
+ * Pixa'da kayıtlıdır (hata mesajı bunu söyler): yeni numara üretmeyin. */
+export const ORDER_ERROR_CODES = {
+  emailRequired: 'email_required',
+  addressIncomplete: 'address_incomplete',
+  variantNotMatched: 'variant_not_matched',
+  quantityInvalid: 'quantity_invalid',
+  totalMismatch: 'total_mismatch',
+  cargoCompanyMissing: 'cargo_company_missing',
+  cargoCompanyNotMatched: 'cargo_company_not_matched',
+  currencyNotSupported: 'currency_not_supported',
+  targetPlatformUnsupported: 'target_platform_unsupported',
+  targetUnavailable: 'target_unavailable',
+  discountNotSupported: 'discount_not_supported',
+  priceRequired: 'price_required',
+  priceInvalid: 'price_invalid',
+  targetPlatformSource: 'target_platform_source',
+  /** 409 — bu numaralı sipariş farklı tutarda kayıtlı. */
+  orderMismatch: 'order_mismatch',
+  /** 409 — aynı sipariş numarasıyla bir istek sürüyor. */
+  orderInProgress: 'order_in_progress',
+} as const;
+
 /** job() sayfalama seçenekleri (yalnız ürün getirme sonucunda kullanılır). */
 export interface PartnerJobOptions {
   limit?: number;
@@ -194,6 +275,11 @@ export interface PixaSellerIntegrations {
   /** POST /integrations/market-task (droplet) — gövde { resourceName, action: 'fetchProducts' }; data.jobId. */
   fetchProducts(resourceName: ResourceNameLike): Promise<PartnerResult<PartnerJobStart>>;
   /**
+   * POST /orders/manual (droplet) — gövde { ...order, targetPlatform: resourceName }. Siparişi satıcının Pixa
+   * hesabında açar ve aynı istekte satıcının sitesine yazar.
+   */
+  createOrder(resourceName: ResourceNameLike, order: PartnerOrderInput): Promise<PartnerResult<PartnerOrderResult>>;
+  /**
    * GET /integrations/jobs?jobId=... (droplet) — iş durumunu ve sonucunu tek istekte verir.
    * Ürün getirme işinde: bittiyse `data.products` (+ `data.productsPagination`), sürüyor ya da hata ise
    * `data.products = null`. `limit` / `page` yalnız ürün listesini sayfalar. İş kaydı 24 saat tutulur.
@@ -208,6 +294,7 @@ export interface PixaSellerIntegration {
   status(): Promise<PartnerResult<PartnerIntegrationStatus>>;
   disconnect(): Promise<PartnerResult<PartnerIntegrationStatus>>;
   fetchProducts(): Promise<PartnerResult<PartnerJobStart>>;
+  createOrder(order: PartnerOrderInput): Promise<PartnerResult<PartnerOrderResult>>;
   job(jobId: string | number, options?: PartnerJobOptions): Promise<PartnerResult<PartnerJobResult>>;
 }
 
@@ -304,6 +391,10 @@ export function createSellerIntegrations(labCall: PartnerCall, sellerCall: Partn
       let body = { resourceName: requireResourceName(resourceName), action: 'fetchProducts' };
       return sellerCall('partnerFetchProducts', 'post', '/integrations/market-task', { body });
     },
+    createOrder(resourceName: ResourceNameLike, order: PartnerOrderInput) {
+      let body = { ...order, targetPlatform: requireResourceName(resourceName) };
+      return sellerCall('createOrderManual', 'post', '/orders/manual', { body });
+    },
     job(jobId: string | number, options?: PartnerJobOptions) {
       let o = options || {};
       let query = compactQuery({ jobId, limit: o.limit, page: o.page });
@@ -321,6 +412,7 @@ export function bindSellerIntegration(integrations: PixaSellerIntegrations, reso
     status: () => integrations.status(name),
     disconnect: () => integrations.disconnect(name),
     fetchProducts: () => integrations.fetchProducts(name),
+    createOrder: (order: PartnerOrderInput) => integrations.createOrder(name, order),
     job: (jobId: string | number, options?: PartnerJobOptions) => integrations.job(jobId, options),
   };
 }
