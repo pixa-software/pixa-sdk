@@ -226,6 +226,7 @@ job.data.productsPagination;  // { total, limit, offset, hasMore, nextOffset }
 - Sonraki sayfa için `page` değerini artırın (`hasMore` `false` olana kadar).
 - İş kaydı **24 saat** tutulur. Sonrasında ürünlere [satıcı adına ürün API'si](#satıcı-adına-diğer-apiler) ile ulaşırsınız.
 - Satıcıda bağlantı yoksa `fetchProducts` `seller_not_connected` (409) döner; önce `setup` yapın.
+- Ticimax'te stok kodu **ve** barkodu boş tek varyantlı ürün ile varyantı olmayan ürün içe alınmayabilir. Beklediğiniz ürün listede yoksa mağazada bu alanları kontrol edin.
 
 **Ürün verisi** Pixa panelindeki "dışarı aktar" ile aynı kapsamdadır. Başlıca alanlar:
 
