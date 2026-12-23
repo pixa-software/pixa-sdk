@@ -8,6 +8,7 @@ Bu proje [Semantic Versioning](https://semver.org/) kullanır.
   sipariş satıcının Pixa hesabında açılır ve aynı istekte sitesine yazılır. Bugün yalnız `ResourceName.Ticimax`.
 - `ORDER_ERROR_CODES`, `PartnerOrderInput`, `PartnerOrderResult`.
 - `orders.createOrderManual`: yeni `targetPlatform` alanı. Verilmeyen istekler değişmez.
+- Güncellenmemiş Pixa sunucusu `targetPlatform` alanını yok sayar: sipariş Pixa'da açılır, siteye yazılmaz, hata dönmez ve yanıtta `data.target` bulunmaz. `data.target` yoksa sipariş siteye yazılmamıştır; Pixa desteğine başvurun.
 
 ## 0.3.1 — README notu
 

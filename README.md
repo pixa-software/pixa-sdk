@@ -278,6 +278,7 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
 **Kurallar**
 
 - E-posta, il ve ilçe zorunludur. `invoiceAddress` verilmezse teslimat adresi kullanılır.
+- Güncellenmemiş Pixa sunucusu `targetPlatform` alanını yok sayar: sipariş Pixa'da açılır, siteye yazılmaz, hata dönmez ve yanıtta `data.target` bulunmaz. `data.target` yoksa sipariş siteye yazılmamıştır; Pixa desteğine başvurun.
 - `salePrice` ödenen birim fiyattır (KDV dahil). İndirimi fiyata yansıtın.
 - `cargoCompanyName` satıcının sitesinde tanımlı bir firmanın adıdır. Büyük/küçük harf ve "Kargo" eki önemsizdir.
   Vermezseniz satıcının entegrasyon ayarındaki firma kullanılır. Ayar da yoksa ya da ad bulunamazsa hata mesajı
