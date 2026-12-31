@@ -289,9 +289,9 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
 - İlk istekte kontrol geçmezse **sipariş hiç oluşmaz** ve hata fırlatılır (`ORDER_ERROR_CODES`). Aynı numaranın
   tekrarında hata alırsanız sipariş Pixa'da kayıtlıdır: **yeni numara üretmeyin**, aynı numarayla tekrar deneyin.
   Sitede iptal/iade edilmiş siparişin numarası yeniden kullanılamaz (`data.target.ok = false`).
-- Sitedeki sevk durumu ve kargo takip bilgisi geri gelmez; sitede yapılan iptal/iade, sipariş çekimi açıksa gelir.
+- Sitedeki durum ve kargo takip bilgisi geri okunur (bkz. Sipariş sonrası).
 - Ad ya da açık adres eksikse hata `bad_request` (400) olur. İptal edilmiş bir siparişin numarası yeniden kullanılamaz (400).
-- Siparişi sonradan iptal ederseniz siteye yalnız satıcının "iptalleri siteye ilet" ayarı açıksa iletilir.
+- Siparişi sonradan iptal ederseniz iptal siteye de iletilir (SDK ile kurulan bağlantıda kendiliğinden açıktır).
 
 | `e.code` | HTTP | Ne oldu? |
 |---|---|---|
@@ -311,6 +311,112 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
 | `order_in_progress` | 409 | Aynı numarayla bir istek sürüyor |
 | `order_mismatch` | 409 | Bu numaralı sipariş farklı tutarda kayıtlı |
 | `discount_not_supported` | 422 | Satır indirimi alanı gönderildi; indirimi `salePrice`'a yansıtın |
+| `target_platform_source` | 400 | `targetPlatform`, `platform` alanıyla birlikte gönderildi |
+
+Sipariş sonrası işlemlerde (takip, gönderim, iptal, iade):
+
+| `e.code` | HTTP | Ne oldu? |
+|---|---|---|
+| `order_not_found` | 404 | Sipariş bu satıcıda yok |
+| `order_not_written_to_target` | 409 | Sipariş bir siteye yazılmamış; bu işlemler yalnız yazdığınız siparişlerde çalışır |
+| `order_cancelled` | 409 | İptal edilmiş siparişe gönderim bildirilemez |
+| `items_invalid` | 422 | `items` boş, 100'den uzun ya da aynı kalem iki kez |
+| `item_not_found` | 422 | Kalem bu siparişin değil |
+| `quantity_invalid` | 422 | Adet geçersiz ya da sitede açık adetten fazla |
+| `status_invalid` | 422 | `status` geçersiz; paket yalnız `shipped` ile açılır |
+| `tracking_invalid` | 422 | Takip numarası çok uzun ya da takip linki http(s) değil |
+| `package_requires_tracking` | 422 | Bu platformda paket için takip numarası zorunlu |
+| `reason_required` | 422 | `reasonId` gönderilmedi |
+| `reason_invalid` | 422 | Sebep bu platformda tanımlı değil |
+| `target_platform_required` | 422 | Sebep listesi için `targetPlatform` gönderin |
+| `target_platform_unsupported` | 400 | Bu platform bu işlemi desteklemiyor |
+| `return_pending` | 409 | Bekleyen iade talebi var; önce onaylayın ya da reddedin |
+| `return_not_requested` | 409 | Karar bekleyen iade talebi yok |
+| `seller_not_connected` | 409 | Satıcıda entegrasyon bağlı değil |
+| `target_rejected` | 502 | Site işlemi kabul etmedi; `e.message` sitenin gerekçesini taşır |
+| `target_unavailable` | 502 | Site yanıt vermedi ya da sipariş sitede bulunamadı |
+
+`target_unavailable` ve `target_rejected` sonrası tekrar denemeden önce `getOrderFulfillment` ile siparişin halini kontrol edin.
+
+### Sipariş sonrası: takip, paket, iptal ve iade
+
+`createOrder` yanıtındaki `data.id` sipariş kimliğidir. Kalem kimlikleri (`orderProductId`) `listOrders({ query: { orderId, include: 'products' } })` ya da `getOrderFulfillment` yanıtından gelir.
+
+```js
+const seller = pixa.useSeller('satici-kodu');
+
+// Durum, takip, paketler ve kalemler (satıcının sitesinden canlı okunur)
+// data.stage: 'new' | 'preparing' | 'shipped' | 'delivered' | 'return_requested' | 'returned' | 'cancelled' | 'other'
+const { data } = await seller.orders.getOrderFulfillment({ path: { id } });
+
+// Siparişin tamamı kargoda
+await seller.orders.createOrderShipment({ path: { id }, body: { status: 'shipped', cargoCompanyName: 'Aras Kargo', trackingNumber: 'TKP1' } });
+
+// Bir kalemin 1 adedi ayrı paket (quantity yoksa kalemin tamamı).
+// Yanıttaki packageId ve packageOrderId değerlerini saklayın: bazı platformlarda her paket ayrı numara, hatta ayrı sipariş olur.
+await seller.orders.createOrderShipment({ path: { id }, body: { trackingNumber: 'TKP2', items: [{ orderProductId, quantity: 1 }] } });
+
+// Sebep seçerek adet bazında iptal / iade (para iadesi tetiklenmez).
+// Sipariş teslim edilmişse aynı çağrı iade olarak kaydedilir: yanıtta returned = true, stage = 'returned'
+const reasons = await seller.orders.listOrderCancelReasons({ query: { targetPlatform: 'Ticimax' } });
+await seller.orders.cancelOrderItems({ path: { id }, body: { reasonId: reasons.data[0].id, items: [{ orderProductId, quantity: 1 }] } });
+```
+
+Müşteri satıcının sitesinde iade talebi açtığında `stage: 'return_requested'` döner. İstenen ürün, adet ve sebep `listReturns({ query: { onlyPending: true } })` yanıtında gelir (`returnPlatformReason`: sitedeki sebep, `returnReason`: müşteri notu). Onaylayın ya da reddedin:
+
+```js
+// Listelenen kalemler iade edilir, talebin kalanı reddedilmiş sayılır
+await seller.orders.approveOrderReturn({ path: { id }, body: { items: [{ orderProductId, quantity: 1 }] } });
+
+// Sipariş teslim edilmiş durumuna döner; sebep sitede talebe yazılır, listReturns yanıtında returnNote olarak okunur
+await seller.orders.rejectOrderReturn({ path: { id }, body: { reason: 'Kullanılmış ürün' } });
+```
+
+#### Her platformda aynı kod
+
+Sipariş sonrası çağrılar platformdan bağımsızdır; yalnız platform adı değişir. İptal sebeplerini her zaman `listOrderCancelReasons` ile alın (kimlik biçimi platforma göre değişir): yanıtta `freeText: true` ise `reasonId` olarak kendi metninizi de gönderebilirsiniz, `false` ise listeden seçin. Paket açarken takip numaranız varsa gönderin, geçerli numarayı yanıttan okuyun. Platformda olmayan bir özellik `target_platform_unsupported` döner.
+
+#### Platforma göre kurallar
+
+| Konu | Ticimax |
+|---|---|
+| İptal / iade sebebi | Zorunlu; satıcının sitesindeki listeden seçilir (`freeText: false`) |
+| Komple iptal (`cancelOrders`) | Sebep almaz; sebep iletmek için tüm kalemlerle `cancelOrderItems` çağırın |
+| Teslim sonrası iptal | İade olarak kaydedilir; sitede sipariş iade durumuna geçer, kalem satırları iptal görünür |
+| Paket açma | Takip numarası zorunlu; açılan paket geri alınamaz |
+| Kargo firması | `cargoCompanyName` sitede tanımlı bir firma olmalı; eşleşmezse hata mesajı tanımlı firmaları listeler |
+| İade onayı / reddi | Karar bekleyen talep varken yapılır (`return_not_requested` aksi halde); talep beklerken iptal uçları `return_pending` döner. Ret sebebi sitede talebin cevabı olarak görünür. Sipariş durumu elle değiştirilmişse (talep kaydı yoksa) hangi ürünün istendiği bilinmez, tüm kalemler bekler görünür |
+
+Yeni platform eklendiğinde çağrılar değişmez, bu tabloya kuralları eklenir.
+
+#### Webhook
+
+Kurulumda `credentials` içine iki bilgi ekleyin; ikisi de **sizindir**, her platformda aynıdır:
+
+- `orderWebhookUrl`: bildirimleri alacağınız kendi `https` adresiniz.
+- `orderWebhookSecret`: **sizin ürettiğiniz** rastgele bir parola. Bildirimler bununla imzalanır.
+
+```ts
+await seller.integrations.setup(ResourceName.Ticimax, {
+  site, ApiKey,                    // platforma özel bağlantı bilgileri
+  orderWebhookUrl: 'https://ornek.com/pixa-webhook',
+  orderWebhookSecret: process.env.WEBHOOK_SECRET,
+});
+```
+
+| `event` | Ne oldu | Ardından |
+|---|---|---|
+| `order.updated` | Durum ya da takip bilgisi değişti, sipariş iptal edildi | `getOrderFulfillment` |
+| `order.return_requested` | Sitede iade talebi açıldı | `listReturns`, sonra onay / ret |
+| `order.returned` | Sitede iade yapıldı | `listReturns` |
+| `order.items_cancelled` | Sitede siparişin bir kısmı iptal edildi | `getOrderFulfillment` |
+
+Site taranarak bulunur, bildirim yaklaşık 2 saat içinde gelir. Sizin yaptığınız iptal, iade ve onaylar size bildirim olarak dönmez. 2xx dönmezseniz iki kez daha denenir, sonra bırakılır. Bildirimdeki `data.accountId` satıcıyı gösterir: `pixa.useSeller(event.data.accountId)`.
+
+```js
+import { verifyWebhookSignature } from '@pixasoftware/sdk/webhook';
+const ok = verifyWebhookSignature(rawBody, req.headers['x-pixa-signature'], process.env.WEBHOOK_SECRET);
+```
 
 ### 8. Kullanım özeti
 

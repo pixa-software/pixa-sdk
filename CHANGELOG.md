@@ -2,6 +2,16 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kullanır.
 
+## 0.5.0 — sipariş sonrası akış
+
+- `orders.getOrderFulfillment`: hedef platformdaki aşama, kargo takibi, paketler, kalem bazında açık/iptal adet ve sebep.
+- `orders.createOrderShipment`: hazırlanıyor / kargoda / teslim bildirimi; `items` ile kalemleri (adet bazında) ayrı pakete bölme; yanıtta `trackingNumber`, `packageId` ve `packageOrderId`.
+- `orders.listOrderCancelReasons`, `orders.cancelOrderItems`: sebep seçerek adet bazında iptal ve iade. Sebep listesi yanıtında `freeText`: platform serbest metin kabul ediyor mu.
+- Webhook olayları: `order.return_requested`, `order.returned`, `order.items_cancelled` (`order.updated`'a ek).
+- `orders.approveOrderReturn`, `orders.rejectOrderReturn`: satıcının sitesinde açılan iade talebini onaylama ve reddetme; aşama `return_requested`. Teslim sonrası çağrı iade olarak kaydedilir (`returned: true`, aşama `returned`).
+- Sipariş durumu webhook'u: kurulumda `orderWebhookUrl` ve `orderWebhookSecret`; `@pixasoftware/sdk/webhook` altında `verifyWebhookSignature`. Gövde `accountId` ve `targetPlatform` taşır.
+- Sunucu sürümü bu uçları desteklemiyorsa çağrılar 404 döner.
+
 ## 0.4.1
 
 - `createOrder`: sunucu `data.target` dönmezse (hedefe yazmayı desteklemiyor) SDK `data.target.ok = false`, `code = 'target_not_written'` ve açıklama döner.
