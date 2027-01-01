@@ -338,7 +338,7 @@ Sipariş sonrası işlemlerde (takip, gönderim, iptal, iade):
 | `target_rejected` | 502 | Site işlemi kabul etmedi; `e.message` sitenin gerekçesini taşır |
 | `target_unavailable` | 502 | Site yanıt vermedi ya da sipariş sitede bulunamadı |
 
-`target_unavailable` ve `target_rejected` sonrası tekrar denemeden önce `getOrderFulfillment` ile siparişin halini kontrol edin.
+`target_unavailable` ve `target_rejected` sonrası tekrar denemeden önce `getOrderFulfillment` ile siparişin halini kontrol edin. Özellikle kısmi iptalde: sitenin yanıtı kaybolmuş olabilir; aynı isteği kontrol etmeden tekrar gönderirseniz ikinci bir adet daha iptal edilir.
 
 `cancelOrders` yanıtında işlenemeyen siparişler `skipped` listesinde kodlarıyla döner (ör. `[{ orderId, code: 'return_pending' }]`); `cancelled` ve `returned` yalnız işlenenleri sayar.
 
@@ -415,7 +415,7 @@ await seller.integrations.setup(ResourceName.Ticimax, {
 | `order.returned` | Sitede iade yapıldı | `listReturns` |
 | `order.items_cancelled` | Sitede siparişin bir kısmı iptal edildi | `getOrderFulfillment` |
 
-Site taranarak bulunur, bildirim yaklaşık 2 saat içinde gelir. Sizin yaptığınız iptal, iade ve onaylar size bildirim olarak dönmez. 2xx dönmezseniz iki kez daha denenir, sonra bırakılır. Bildirimdeki `data.accountId` satıcıyı gösterir: `pixa.useSeller(event.data.accountId)`.
+Site taranarak bulunur, bildirim yaklaşık 2 saat içinde gelir. Sizin yaptığınız iptal, iade ve onaylar size bildirim olarak dönmez. 2xx dönmezseniz iki kez daha denenir. İade ve kısmi iptal bildirimleri sonraki turda yeniden gönderilir (aynı bildirim iki kez gelebilir); `order.updated` yeniden gönderilmez, bu yüzden açık siparişleri ara ara `getOrderFulfillment` ile de kontrol edin. Satıcının sitede doğrudan yaptığı iade ve kısmi iptalin Pixa'daki adetlere işlenmesi için webhook adresi tanımlı olmalıdır. Bildirimdeki `data.accountId` satıcıyı gösterir: `pixa.useSeller(event.data.accountId)`.
 
 ```js
 import { verifyWebhookSignature } from '@pixasoftware/sdk/webhook';
