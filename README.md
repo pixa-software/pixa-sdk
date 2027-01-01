@@ -320,6 +320,7 @@ Sipariş sonrası işlemlerde (takip, gönderim, iptal, iade):
 | `order_not_found` | 404 | Sipariş bu satıcıda yok |
 | `order_not_written_to_target` | 409 | Sipariş bir siteye yazılmamış; bu işlemler yalnız yazdığınız siparişlerde çalışır |
 | `order_cancelled` | 409 | İptal edilmiş siparişe gönderim bildirilemez |
+| `status_conflict` | 409 | Sitedeki sipariş bu gönderime izin vermiyor (iade aşamasında, ya da zaten daha ileri bir aşamada) |
 | `items_invalid` | 422 | `items` boş, 100'den uzun ya da aynı kalem iki kez |
 | `item_not_found` | 422 | Kalem bu siparişin değil |
 | `quantity_invalid` | 422 | Adet geçersiz ya da sitede açık adetten fazla |
@@ -338,6 +339,8 @@ Sipariş sonrası işlemlerde (takip, gönderim, iptal, iade):
 | `target_unavailable` | 502 | Site yanıt vermedi ya da sipariş sitede bulunamadı |
 
 `target_unavailable` ve `target_rejected` sonrası tekrar denemeden önce `getOrderFulfillment` ile siparişin halini kontrol edin.
+
+`cancelOrders` yanıtında işlenemeyen siparişler `skipped` listesinde kodlarıyla döner (ör. `[{ orderId, code: 'return_pending' }]`); `cancelled` ve `returned` yalnız işlenenleri sayar.
 
 ### Sipariş sonrası: takip, paket, iptal ve iade
 
