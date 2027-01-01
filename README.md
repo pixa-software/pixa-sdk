@@ -460,6 +460,7 @@ try {
 | `seller_ambiguous` | 409 | Değer birden çok satıcıya uyuyor (aynı `sellerRef` ya da bir satıcının `sellerRef`'i başkasının `accountId`'si) | Satıcıyı tekil `sellerRef` ya da `accountId` ile seçin |
 | `seller_not_connected` | 409 | Satıcıda bu entegrasyon bağlı değil | Önce `setup` yapın |
 | `unsupported_resource` | 400 | Bu entegrasyon partner kurulumunda yok | `availableIntegrations()` listesine bakın |
+| `field_unavailable` | 400 | Gönderdiğiniz isteğe bağlı alan (ör. `orderWebhookUrl`) bu entegrasyonda henüz kullanılamıyor; hiçbir şey kaydedilmedi | Alanı göndermeden tekrar deneyin |
 | `invalid_credentials` | 422 | Satıcının bilgileri entegrasyonda reddedildi; hiçbir şey kaydedilmedi | Satıcıdan doğru bilgileri isteyin |
 | `seller_sync_pending` | 503 | Satıcı ya da kurulum kaydedildi ama hazırlığı tamamlanamadı | Aynı `sellers.create` / `setup` isteğini tekrar gönderin |
 | `test_unavailable` | 502 | Satıcının sistemine şu an ulaşılamadı; hiçbir şey kaydedilmedi | Biraz sonra tekrar deneyin |
