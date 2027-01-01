@@ -331,6 +331,7 @@ Sipariş sonrası işlemlerde (takip, gönderim, iptal, iade):
 | `target_platform_required` | 422 | Sebep listesi için `targetPlatform` gönderin |
 | `target_platform_unsupported` | 400 | Bu platform bu işlemi desteklemiyor |
 | `return_pending` | 409 | Bekleyen iade talebi var; önce onaylayın ya da reddedin |
+| `order_in_progress` | 409 | Aynı siparişte başka bir gönderi, iptal ya da iade işlemi sürüyor; biraz sonra tekrar deneyin |
 | `return_not_requested` | 409 | Karar bekleyen iade talebi yok |
 | `seller_not_connected` | 409 | Satıcıda entegrasyon bağlı değil |
 | `target_rejected` | 502 | Site işlemi kabul etmedi; `e.message` sitenin gerekçesini taşır |
