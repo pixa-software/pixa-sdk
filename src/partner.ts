@@ -33,6 +33,8 @@ export const PARTNER_ERROR_CODES = {
   invalidCredentials: 'invalid_credentials',
   /** 400 — bu entegrasyon partner kurulumunda desteklenmiyor. */
   unsupportedResource: 'unsupported_resource',
+  /** 400 — gönderilen isteğe bağlı alan bu entegrasyonda henüz kullanılamıyor (hiçbir şey yazılmaz). */
+  fieldUnavailable: 'field_unavailable',
   /** 403 — istemci IP'si partnerin izinli listesinde değil. */
   ipNotAllowed: 'ip_not_allowed',
   /** 403 — hesap partner (ApiPartner) değil. */

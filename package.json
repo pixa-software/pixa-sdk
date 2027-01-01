@@ -1,6 +1,6 @@
 {
   "name": "@pixasoftware/sdk",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Official TypeScript/JavaScript SDK for the Pixa Public API (Türkiye e-commerce operations: marketplaces, storefronts, shipping, ERP, e-invoicing).",
   "license": "MIT",
   "private": false,
@@ -25,6 +25,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./webhook": {
+      "types": "./dist/webhook.d.ts",
+      "import": "./dist/webhook.js",
+      "require": "./dist/webhook.cjs"
     }
   },
   "files": [

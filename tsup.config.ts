@@ -2,7 +2,7 @@ import { defineConfig } from 'tsup';
 
 // ESM + CJS + .d.ts çıktısı. SDK müşteri ortamında (Node 18+/tarayıcı) çalışır.
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: ['src/index.ts', 'src/webhook.ts'],
   format: ['esm', 'cjs'],
   dts: true,
   sourcemap: true,

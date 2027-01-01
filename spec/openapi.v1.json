@@ -8907,7 +8907,7 @@
         ],
         "summary": "Sipariş(ler)i iptal et",
         "operationId": "cancelOrders",
-        "description": "DIŞ SİSTEM YAZAR. Sipariş(ler)i ortak iptal akışıyla (pazaryeri/ERP iptali dahil) iptal eder. Aynı anda en fazla 100 sipariş. Gövde bir id dizisi ya da `{ orderIds: [...] }` olabilir.\n",
+        "description": "DIŞ SİSTEM YAZAR. Sipariş(ler)i ortak iptal akışıyla (pazaryeri/ERP iptali dahil) iptal eder. Aynı anda en fazla 100 sipariş. Gövde bir id dizisi ya da `{ orderIds: [...] }` olabilir. Satıcının sitesine yazılmış ve teslim edilmiş sipariş iptal edilmez, iade işlenir (yanıtta `returned` sayısına girer).\n",
         "security": [
           {
             "basicAuth": []
@@ -8928,7 +8928,7 @@
         },
         "responses": {
           "200": {
-            "description": "{ requested, cancelled }",
+            "description": "{ requested, cancelled, returned }",
             "content": {
               "application/json": {
                 "schema": {
@@ -12825,6 +12825,383 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/orders/cancel-reasons": {
+      "get": {
+        "tags": [
+          "Siparişler"
+        ],
+        "summary": "Hedef platformun iptal/iade sebepleri",
+        "operationId": "listOrderCancelReasons",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "targetPlatform",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Siparişin yazıldığı platform (ör. Ticimax)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "[{ id, name }]",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/orders/{id}/fulfillment": {
+      "get": {
+        "tags": [
+          "Siparişler"
+        ],
+        "summary": "Hedef platformdaki durum, paketler ve kalemler",
+        "operationId": "getOrderFulfillment",
+        "description": "`targetPlatform` ile yazılmış siparişi hedefte CANLI okur: aşama (preparing/shipped/delivered/cancelled), kargo takip bilgisi, paketler ve kalem bazında açık/iptal adet ile iptal sebebi. Siparişin Pixa kaydı da okunan duruma getirilir.\n",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Pixa sipariş id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ orderId, stage (new | preparing | shipped | delivered | return_requested | returned | cancelled | other), trackingNumber, items[], packages[] }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/orders/{id}/shipments": {
+      "post": {
+        "tags": [
+          "Siparişler"
+        ],
+        "summary": "Gönderim / paket bildir",
+        "operationId": "createOrderShipment",
+        "description": "DIŞ SİSTEM YAZAR. Hedef platforma hazırlanıyor/kargoda/teslim bilgisini ve takip numarasını yazar. `items` verilirse o kalemler ayrı paket olur (yalnız `shipped`; bazı platformlarda `trackingNumber` zorunlu, bazıları numarayı kendisi verir); `quantity` verilirse yalnız o adet paketlenir. Yanıttaki `packageId` ve `packageOrderId` değerlerini saklayın: bazı platformlarda her paket ayrı numara, hatta ayrı sipariş olur.\n",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Pixa sipariş id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "preparing",
+                      "shipped",
+                      "delivered"
+                    ],
+                    "default": "shipped"
+                  },
+                  "cargoCompanyName": {
+                    "type": "string"
+                  },
+                  "trackingNumber": {
+                    "type": "string"
+                  },
+                  "trackingLink": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "orderProductId"
+                      ],
+                      "properties": {
+                        "orderProductId": {
+                          "type": "integer"
+                        },
+                        "quantity": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ orderId, status, packaged, allItemsShipped, trackingNumber, packageId, packageOrderId }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Doğrulama hatası"
+          }
+        }
+      }
+    },
+    "/orders/{id}/cancel-items": {
+      "post": {
+        "tags": [
+          "Siparişler"
+        ],
+        "summary": "Kalem/adet bazında iptal ve iade",
+        "operationId": "cancelOrderItems",
+        "description": "DIŞ SİSTEM YAZAR, geri alınamaz. Verilen adetleri hedef platformda sebep kaydıyla iptal/iade eder. Para iadesi tetiklenmez. Teslim edilmiş siparişte aynı istek iade sayılır: hedefte sipariş iade durumuna çekilir, Pixa sipariş kalemlerine iade işlenir (returned=true) ve sipariş iptal edilmez. Teslimden önce açık kalem kalmazsa Pixa siparişi iptal edilir. Karar bekleyen iade talebi varken 409 return_pending döner.\n",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Pixa sipariş id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items",
+                  "reasonId"
+                ],
+                "properties": {
+                  "reasonId": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "orderProductId"
+                      ],
+                      "properties": {
+                        "orderProductId": {
+                          "type": "integer"
+                        },
+                        "quantity": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ orderId, cancelledQuantity, remainingQuantity, returned }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Doğrulama hatası"
+          }
+        }
+      }
+    },
+    "/orders/{id}/return/approve": {
+      "post": {
+        "tags": [
+          "Siparişler"
+        ],
+        "summary": "İade talebini onayla",
+        "operationId": "approveOrderReturn",
+        "description": "DIŞ SİSTEM YAZAR, geri alınamaz. Hedef platformda karar bekleyen iade talebi varken (stage return_requested) verilen kalemleri iade eder; talebin kalanı reddedilmiş sayılır. Para iadesi tetiklenmez.\n",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Pixa sipariş id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "reasonId": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "orderProductId"
+                      ],
+                      "properties": {
+                        "orderProductId": {
+                          "type": "integer"
+                        },
+                        "quantity": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ orderId, approvedQuantity, remainingQuantity }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "return_not_requested"
+          }
+        }
+      }
+    },
+    "/orders/{id}/return/reject": {
+      "post": {
+        "tags": [
+          "Siparişler"
+        ],
+        "summary": "İade talebini reddet",
+        "operationId": "rejectOrderReturn",
+        "description": "DIŞ SİSTEM YAZAR. Karar bekleyen iade talebini reddeder; sipariş teslim edilmiş durumuna döner. reason Pixa'da sipariş geçmişinde ve iade kaydında (listReturns: returnNote) tutulur, hedef platformdaki talebin cevabına da yazılır.\n",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Pixa sipariş id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ orderId, rejected }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "return_not_requested"
           }
         }
       }
