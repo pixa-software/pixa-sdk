@@ -4,8 +4,8 @@
 
 `@pixasoftware/sdk`, Pixa Public API'nin resmi TypeScript/JavaScript istemcisidir. **Partner** hesapları bu SDK ile
 kendi platformlarındaki satıcılar için Pixa'da hesap açar, satıcının e-ticaret sitesini bağlar ve ürünlerini tam
-veriyle (varyant, stok, fiyat, marka, kategori, görsel) çeker ve kendi kanallarında oluşan siparişi satıcının sitesine
-yazar. Sipariş yazma bugün yalnız **Ticimax** için desteklenir. Satıcının API adresini, kimlik bilgisini saklamayı ya da
+veriyle (varyant, stok, fiyat, marka, kategori, görsel) çeker, kendi kanallarında oluşan siparişi satıcının sitesine
+yazar ve sonrasını (kargo, paket, iptal, iade) aynı yerden yürütür. Sipariş yazma bugün yalnız **Ticimax** için desteklenir. Satıcının API adresini, kimlik bilgisini saklamayı ya da
 entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları sizin yerinize yönetir.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6)
@@ -22,6 +22,16 @@ entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları siz
 - [Kurulum](#kurulum)
 - [5 dakikada başlangıç](#5-dakikada-başlangıç)
 - [Adım adım partner akışı](#adım-adım-partner-akışı)
+  1. [Bağlanma](#1-bağlanma)
+  2. [Kurulabilir entegrasyonlar](#2-kurulabilir-entegrasyonlar)
+  3. [Satıcı açma ve listeleme](#3-satıcı-açma-ve-listeleme)
+  4. [Satıcı adına çalışma](#4-satıcı-adına-çalışma-useseller)
+  5. [Entegrasyonu bağlama](#5-entegrasyonu-bağlama-durumunu-görme-kaldırma)
+  6. [Ürünleri getirme](#6-ürünleri-getirme)
+  7. [Sipariş yazma](#7-satıcının-sitesine-sipariş-yazma)
+  8. [Sipariş sonrası: kargo, paket, iptal, iade](#8-sipariş-sonrası-kargo-paket-iptal-ve-iade)
+  9. [Webhook](#9-webhook-değişiklikleri-size-bildirelim)
+  10. [Kullanım özeti](#10-kullanım-özeti)
 - [Hata kodları](#hata-kodları)
 - [Güvenlik](#güvenlik)
 - [Satıcı adına diğer API'ler](#satıcı-adına-diğer-apiler)
@@ -41,6 +51,8 @@ entegrasyonun teknik ayrıntısını bilmeniz gerekmez; SDK ve Pixa bunları siz
  4. fetchProducts()      ───────────▶  Ürünleri arka planda çeker, size bir iş numarası (jobId) döner
  5. job(jobId)           ◀───────────  İş bitince ürünleri sayfa sayfa verir
  6. createOrder()        ───────────▶  Siparişi satıcının Pixa hesabında açar ve sitesine yazar
+ 7. orders.*             ───────────▶  Kargo, paket, iptal ve iade işlemlerini siteye iletir
+ 8. webhook              ◀───────────  Sitede bir şey değişince adresinize bildirim gönderir
 ```
 
 Dört kavram yeterli:
@@ -288,10 +300,11 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
   ödeme tutarına eklenir, sipariş toplamında ayrı görünmez.
 - İlk istekte kontrol geçmezse **sipariş hiç oluşmaz** ve hata fırlatılır (`ORDER_ERROR_CODES`). Aynı numaranın
   tekrarında hata alırsanız sipariş Pixa'da kayıtlıdır: **yeni numara üretmeyin**, aynı numarayla tekrar deneyin.
-  Sitede iptal/iade edilmiş siparişin numarası yeniden kullanılamaz (`data.target.ok = false`).
-- Sitedeki durum ve kargo takip bilgisi geri okunur (bkz. Sipariş sonrası).
-- Ad ya da açık adres eksikse hata `bad_request` (400) olur. İptal edilmiş bir siparişin numarası yeniden kullanılamaz (400).
+- Ad ya da açık adres eksikse hata `bad_request` (400) olur.
+- Sitede ya da Pixa'da iptal/iade edilmiş siparişin numarası yeniden kullanılamaz (400 ya da `data.target.ok = false`).
 - Siparişi sonradan iptal ederseniz iptal siteye de iletilir (SDK ile kurulan bağlantıda kendiliğinden açıktır).
+
+#### Sipariş yazma hata kodları
 
 | `e.code` | HTTP | Ne oldu? |
 |---|---|---|
@@ -313,18 +326,121 @@ data.target; // { platform: 'Ticimax', ok: true, orderId: '1234', message: '' }
 | `discount_not_supported` | 422 | Satır indirimi alanı gönderildi; indirimi `salePrice`'a yansıtın |
 | `target_platform_source` | 400 | `targetPlatform`, `platform` alanıyla birlikte gönderildi |
 
-Sipariş sonrası işlemlerde (takip, gönderim, iptal, iade):
+### 8. Sipariş sonrası: kargo, paket, iptal ve iade
+
+Bu işlemler yalnız `createOrder` ile **siteye yazdığınız** siparişlerde çalışır.
+
+| Ne yapmak istiyorsunuz? | Çağrı (`seller.orders.…`) |
+|---|---|
+| Siparişin son halini, takip numarasını görmek | `getOrderFulfillment` |
+| Hazırlanıyor / kargoda / teslim edildi bildirmek | `createOrderShipment` |
+| Siparişi paketlere bölmek | `createOrderShipment` + `items` |
+| Siparişin tamamını iptal etmek | `cancelOrders` |
+| Bir kalemi ya da adedi, sebep seçerek iptal / iade etmek | `listOrderCancelReasons` → `cancelOrderItems` |
+| Müşterinin sitede açtığı iade talebini görmek | `listReturns` |
+| İade talebini onaylamak / reddetmek | `approveOrderReturn` / `rejectOrderReturn` |
+
+İki kimlik gerekir: `createOrder` yanıtındaki `data.id` **sipariş kimliğidir** (aşağıda `id`). **Kalem kimliği**
+(`orderProductId`) `getOrderFulfillment` yanıtındaki `items` listesinden gelir. Hiçbir çağrı para iadesi tetiklemez.
+
+#### Siparişin durumunu okuma
+
+Bilgi satıcının sitesinden canlı okunur:
+
+```ts
+const seller = pixa.useSeller('MAGAZA-42');
+const { data } = await seller.orders.getOrderFulfillment({ path: { id } });
+```
+
+| Alan | İçerik |
+|---|---|
+| `stage` | `new`, `preparing`, `shipped`, `delivered`, `return_requested`, `returned`, `cancelled`, `other` |
+| `cargoCompanyName`, `trackingNumber`, `trackingLink` | Siparişin kargo bilgisi; yoksa `null` |
+| `items[]` | `orderProductId`, `barcode`, `sku`, `quantity` (sipariş adedi), `activeQuantity` (açık adet), `cancelledQuantity`, `cancelReasons` |
+| `packages[]` | `packageId`, `cargoCompanyName`, `trackingNumber`, `trackingLink`, `orderProductIds` |
+
+#### Kargo bildirimi
+
+```ts
+// Hazırlanıyor
+await seller.orders.createOrderShipment({ path: { id }, body: { status: 'preparing' } });
+
+// Kargoda (status vermezseniz de 'shipped' sayılır)
+await seller.orders.createOrderShipment({
+  path: { id },
+  body: { status: 'shipped', cargoCompanyName: 'Aras Kargo', trackingNumber: 'TKP1', trackingLink: 'https://kargo.example.com/TKP1' },
+});
+
+// Teslim edildi
+await seller.orders.createOrderShipment({ path: { id }, body: { status: 'delivered' } });
+```
+
+#### Paketlere bölme
+
+Siparişin bir kısmı ayrı kutuda gidiyorsa `items` ekleyin. `quantity` vermezseniz kalemin tamamı paketlenir.
+
+```ts
+const parcel = await seller.orders.createOrderShipment({
+  path: { id },
+  body: { trackingNumber: 'TKP2', items: [{ orderProductId, quantity: 1 }] },
+});
+```
+
+Yanıtta `trackingNumber`, `packageId`, `packageOrderId` ve `allItemsShipped` döner. `packageId` ile `packageOrderId`
+değerlerini saklayın: bazı platformlarda her paket ayrı numara, hatta ayrı sipariş olur.
+
+#### İptal
+
+```ts
+// Siparişin tamamı (sebep almaz, en fazla 100 sipariş)
+const result = await seller.orders.cancelOrders({ body: [id] });
+result.data; // { requested, cancelled, returned, skipped: [{ orderId, code }] }
+
+// Kalem ve adet bazında, sebep seçerek
+const reasons = await seller.orders.listOrderCancelReasons({ query: { targetPlatform: 'Ticimax' } });
+await seller.orders.cancelOrderItems({
+  path: { id },
+  body: { reasonId: reasons.data[0].id, items: [{ orderProductId, quantity: 1 }] },
+});
+// data: { cancelledQuantity, remainingQuantity, returned }
+```
+
+- Sipariş **teslim edilmişse** aynı çağrılar iade olarak kaydedilir (`returned`, `stage: 'returned'`).
+- Teslimden önce açık kalem kalmazsa sipariş Pixa'da da iptal edilir.
+- İptal geri alınamaz.
+
+#### Müşterinin açtığı iade talebi
+
+Müşteri satıcının sitesinde iade talebi açtığında `stage: 'return_requested'` döner (webhook kuruluysa
+`order.return_requested` bildirimi gelir).
+
+```ts
+// 1) İstenen ürün, adet ve sebep
+const returns = await seller.orders.listReturns({ query: { orderId: id, onlyPending: true } });
+// returnPlatformReason: sitedeki sebep, returnReason: müşteri notu
+// Talepler Pixa'ya belirli aralıklarla aktarılır: stage anında görünür, listede belirmesi biraz sürebilir
+
+// 2a) Onay: listelenen kalemler iade edilir, talebin kalanı reddedilmiş sayılır
+await seller.orders.approveOrderReturn({ path: { id }, body: { items: [{ orderProductId, quantity: 1 }] } });
+
+// 2b) Ret: sipariş teslim edilmiş durumuna döner; sebep sitede talebe yazılır (listReturns yanıtında returnNote)
+await seller.orders.rejectOrderReturn({ path: { id }, body: { reason: 'Kullanılmış ürün' } });
+```
+
+`listReturns` yanıtındaki satırın `id` değeri `orderProductId`, `orderId` değeri sipariş kimliğidir.
+
+#### Sipariş sonrası hata kodları
 
 | `e.code` | HTTP | Ne oldu? |
 |---|---|---|
 | `order_not_found` | 404 | Sipariş bu satıcıda yok |
 | `order_not_written_to_target` | 409 | Sipariş bir siteye yazılmamış; bu işlemler yalnız yazdığınız siparişlerde çalışır |
-| `order_cancelled` | 409 | İptal edilmiş siparişe gönderim bildirilemez |
+| `order_cancelled` | 409 | İptal edilmiş siparişte gönderim ya da kalem iptali yapılamaz |
 | `status_conflict` | 409 | Sitedeki sipariş bu gönderime izin vermiyor (iade aşamasında, ya da zaten daha ileri bir aşamada) |
 | `items_invalid` | 422 | `items` boş, 100'den uzun ya da aynı kalem iki kez |
 | `item_not_found` | 422 | Kalem bu siparişin değil |
 | `quantity_invalid` | 422 | Adet geçersiz ya da sitede açık adetten fazla |
-| `status_invalid` | 422 | `status` geçersiz; paket yalnız `shipped` ile açılır |
+| `status_invalid` | 422 | `status` `preparing`, `shipped` ya da `delivered` olmalı; paket yalnız `shipped` ile açılır |
 | `tracking_invalid` | 422 | Takip numarası çok uzun ya da takip linki http(s) değil |
 | `package_requires_tracking` | 422 | Bu platformda paket için takip numarası zorunlu |
 | `reason_required` | 422 | `reasonId` gönderilmedi |
@@ -341,40 +457,6 @@ Sipariş sonrası işlemlerde (takip, gönderim, iptal, iade):
 `target_unavailable` ve `target_rejected` sonrası tekrar denemeden önce `getOrderFulfillment` ile siparişin halini kontrol edin. Özellikle kısmi iptalde: sitenin yanıtı kaybolmuş olabilir; aynı isteği kontrol etmeden tekrar gönderirseniz ikinci bir adet daha iptal edilir.
 
 `cancelOrders` yanıtında işlenemeyen siparişler `skipped` listesinde kodlarıyla döner (ör. `[{ orderId, code: 'return_pending' }]`); `cancelled` ve `returned` yalnız işlenenleri sayar.
-
-### Sipariş sonrası: takip, paket, iptal ve iade
-
-`createOrder` yanıtındaki `data.id` sipariş kimliğidir. Kalem kimlikleri (`orderProductId`) `listOrders({ query: { orderId, include: 'products' } })` ya da `getOrderFulfillment` yanıtından gelir.
-
-```js
-const seller = pixa.useSeller('satici-kodu');
-
-// Durum, takip, paketler ve kalemler (satıcının sitesinden canlı okunur)
-// data.stage: 'new' | 'preparing' | 'shipped' | 'delivered' | 'return_requested' | 'returned' | 'cancelled' | 'other'
-const { data } = await seller.orders.getOrderFulfillment({ path: { id } });
-
-// Siparişin tamamı kargoda
-await seller.orders.createOrderShipment({ path: { id }, body: { status: 'shipped', cargoCompanyName: 'Aras Kargo', trackingNumber: 'TKP1' } });
-
-// Bir kalemin 1 adedi ayrı paket (quantity yoksa kalemin tamamı).
-// Yanıttaki packageId ve packageOrderId değerlerini saklayın: bazı platformlarda her paket ayrı numara, hatta ayrı sipariş olur.
-await seller.orders.createOrderShipment({ path: { id }, body: { trackingNumber: 'TKP2', items: [{ orderProductId, quantity: 1 }] } });
-
-// Sebep seçerek adet bazında iptal / iade (para iadesi tetiklenmez).
-// Sipariş teslim edilmişse aynı çağrı iade olarak kaydedilir: yanıtta returned = true, stage = 'returned'
-const reasons = await seller.orders.listOrderCancelReasons({ query: { targetPlatform: 'Ticimax' } });
-await seller.orders.cancelOrderItems({ path: { id }, body: { reasonId: reasons.data[0].id, items: [{ orderProductId, quantity: 1 }] } });
-```
-
-Müşteri satıcının sitesinde iade talebi açtığında `stage: 'return_requested'` döner. İstenen ürün, adet ve sebep `listReturns({ query: { onlyPending: true } })` yanıtında gelir (`returnPlatformReason`: sitedeki sebep, `returnReason`: müşteri notu). Onaylayın ya da reddedin:
-
-```js
-// Listelenen kalemler iade edilir, talebin kalanı reddedilmiş sayılır
-await seller.orders.approveOrderReturn({ path: { id }, body: { items: [{ orderProductId, quantity: 1 }] } });
-
-// Sipariş teslim edilmiş durumuna döner; sebep sitede talebe yazılır, listReturns yanıtında returnNote olarak okunur
-await seller.orders.rejectOrderReturn({ path: { id }, body: { reason: 'Kullanılmış ürün' } });
-```
 
 #### Her platformda aynı kod
 
@@ -393,18 +475,57 @@ Sipariş sonrası çağrılar platformdan bağımsızdır; yalnız platform adı
 
 Yeni platform eklendiğinde çağrılar değişmez, bu tabloya kuralları eklenir.
 
-#### Webhook
+### 9. Webhook: değişiklikleri size bildirelim
 
-Kurulumda `credentials` içine iki bilgi ekleyin; ikisi de **sizindir**, her platformda aynıdır:
+Webhook kurarsanız sitede bir şey değiştiğinde (kargo, iptal, iade talebi) adresinize bildirim gelir; sürekli sorgulamanız gerekmez.
 
-- `orderWebhookUrl`: bildirimleri alacağınız kendi `https` adresiniz.
+**Kurulum:** `setup` çağrısına iki bilgi ekleyin. İkisi de **sizindir** ve her platformda aynıdır:
+
+- `orderWebhookUrl`: bildirimleri alacağınız, internetten erişilebilen `https` adresiniz.
 - `orderWebhookSecret`: **sizin ürettiğiniz** rastgele bir parola. Bildirimler bununla imzalanır.
 
 ```ts
 await seller.integrations.setup(ResourceName.Ticimax, {
   site, ApiKey,                    // platforma özel bağlantı bilgileri
   orderWebhookUrl: 'https://ornek.com/pixa-webhook',
-  orderWebhookSecret: process.env.WEBHOOK_SECRET,
+  orderWebhookSecret: process.env.WEBHOOK_SECRET!,
+});
+```
+
+**Gelen istek** (`POST`, imza `X-Pixa-Signature` başlığında; kişisel veri taşımaz):
+
+```json
+{
+  "event": "order.updated",
+  "occurredAt": "2027-01-01T10:00:00.000Z",
+  "data": {
+    "accountId": "satıcının accountId değeri",
+    "targetPlatform": "Ticimax",
+    "orderId": 12345,
+    "purchaseNumber": "SIPARIS-10001",
+    "status": 1,
+    "shippingName": "Aras Kargo",
+    "shippingNumber": "TKP1",
+    "cargoTrackingLink": null
+  }
+}
+```
+
+**Alıcı örneği** (Express). İmza **ham gövde** üzerinden doğrulanır; önce `JSON.parse` etmeyin:
+
+```js
+import express from 'express';
+import { verifyWebhookSignature } from '@pixasoftware/sdk/webhook';
+
+const app = express();
+
+app.post('/pixa-webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  const ok = verifyWebhookSignature(req.body, req.headers['x-pixa-signature'], process.env.WEBHOOK_SECRET);
+  if (!ok) return res.status(401).end();
+
+  res.status(200).end(); // önce yanıtlayın, işi sonra yapın
+  const { event, data } = JSON.parse(req.body.toString('utf8'));
+  // const seller = pixa.useSeller(data.accountId);
 });
 ```
 
@@ -415,14 +536,14 @@ await seller.integrations.setup(ResourceName.Ticimax, {
 | `order.returned` | Sitede iade yapıldı | `listReturns` |
 | `order.items_cancelled` | Sitede siparişin bir kısmı iptal edildi | `getOrderFulfillment` |
 
-Site taranarak bulunur, bildirim yaklaşık 2 saat içinde gelir. Sizin yaptığınız iptal, iade ve onaylar size bildirim olarak dönmez. 2xx dönmezseniz iki kez daha denenir. İade ve kısmi iptal bildirimleri sonraki turda yeniden gönderilir (aynı bildirim iki kez gelebilir); `order.updated` yeniden gönderilmez, bu yüzden açık siparişleri ara ara `getOrderFulfillment` ile de kontrol edin. Satıcının sitede doğrudan yaptığı iade ve kısmi iptalin Pixa'daki adetlere işlenmesi için webhook adresi tanımlı olmalıdır. Bildirimdeki `data.accountId` satıcıyı gösterir: `pixa.useSeller(event.data.accountId)`.
+- Site taranarak bulunur; bildirim yaklaşık 2 saat içinde gelir.
+- Sizin yaptığınız iptal, iade ve onaylar size bildirim olarak dönmez.
+- 10 saniye içinde `2xx` dönmezseniz iki kez daha denenir. Yönlendirme (3xx) izlenmez.
+- İade ve kısmi iptal bildirimleri sonraki turda yeniden gönderilir; aynı bildirim iki kez gelebilir. `order.updated`
+  yeniden gönderilmez, bu yüzden açık siparişleri ara ara `getOrderFulfillment` ile de kontrol edin.
+- Satıcının sitede doğrudan yaptığı iade ve kısmi iptalin Pixa'daki adetlere işlenmesi için webhook adresi tanımlı olmalıdır.
 
-```js
-import { verifyWebhookSignature } from '@pixasoftware/sdk/webhook';
-const ok = verifyWebhookSignature(rawBody, req.headers['x-pixa-signature'], process.env.WEBHOOK_SECRET);
-```
-
-### 8. Kullanım özeti
+### 10. Kullanım özeti
 
 Partner hesabınızın API kullanımını toplam ve satıcı bazında görürsünüz:
 
@@ -505,7 +626,7 @@ Kaynaklar `pixa.<kaynak>.<işlem>()` biçimindedir; IDE tüm işlemleri ve param
 | Kaynak | Örnek yetenekler |
 |---|---|
 | `products` | Ürün/varyant listeleme ve okuma, güncelleme, görsel/fiyat/stok geçmişi |
-| `orders` | Sipariş listeleme ve okuma, kargo etiketi, iade ve sevkiyat |
+| `orders` | Sipariş listeleme ve okuma, kargo etiketi, paket, iptal ve iade |
 | `inventory` | Stok okuma/güncelleme, düşük stok, stok hareketleri, depo ve raf |
 | `pricing` | Fiyat okuma/güncelleme |
 | `categories` | Kategori ve filtreler |
