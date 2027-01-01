@@ -13158,7 +13158,7 @@
         ],
         "summary": "İade talebini reddet",
         "operationId": "rejectOrderReturn",
-        "description": "DIŞ SİSTEM YAZAR. Karar bekleyen iade talebini reddeder; sipariş teslim edilmiş durumuna döner. reason Pixa'da sipariş geçmişinde ve iade kaydında (listReturns: returnNote) tutulur, hedef platforma yazılmaz.\n",
+        "description": "DIŞ SİSTEM YAZAR. Karar bekleyen iade talebini reddeder; sipariş teslim edilmiş durumuna döner. reason Pixa'da sipariş geçmişinde ve iade kaydında (listReturns: returnNote) tutulur, hedef platformdaki talebin cevabına da yazılır.\n",
         "security": [
           {
             "basicAuth": []
